@@ -7,7 +7,6 @@
       "mcp__codegraph__*"
     ],
     "deny": [
-      "Read(prompts.md)",
       "Edit(prompts.md)",
       "Edit(docs/propuesta/dominio.md)",
       "Edit(docs/propuesta/interfaz.md)",
