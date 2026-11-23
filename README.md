@@ -13,11 +13,11 @@
 
 ## 0. Ficha del proyecto
 
-### **0.1. Tu nombre completo:**
+### **0.1. Tu nombre completo:** Esperanza Pérez Sánchez
 
-### **0.2. Nombre del proyecto:**
+### **0.2. Nombre del proyecto:** Diario de trabajo (`diario`)
 
-### **0.3. Descripción breve del proyecto:**
+### **0.3. Descripción breve del proyecto:** Aplicación web personal para registrar tareas diarias, su estado y resultado, y generar informes de evaluación de objetivos.
 
 ### **0.4. URL del proyecto:**
 
@@ -25,7 +25,7 @@
 
 ### 0.5. URL o archivo comprimido del repositorio
 
-> Puedes tenerlo alojado en público o en privado, en cuyo caso deberás compartir los accesos de manera segura. Puedes enviarlos a [alvaro@lidr.co](mailto:alvaro@lidr.co) usando algún servicio como [onetimesecret](https://onetimesecret.com/). También puedes compartir por correo un archivo zip con el contenido
+[https://github.com/beshmo/tfm_ai4devs](https://github.com/beshmo/tfm_ai4devs)
 
 ---
 
@@ -754,6 +754,16 @@ _Definition of Done._ El DoD común; tests de componentes de los seis criterios 
 > Documenta 3 de las Pull Requests realizadas durante la ejecución del proyecto
 
 **Pull Request 1**
+
+[#4 — docs: add MVP backlog with user stories and close PRD gaps](https://github.com/beshmo/tfm_ai4devs/pull/4) (rama `feature/backlog-mvp-historias`, fusionada el 22/11/2026)
+
+- **Objetivo**: crear el backlog del MVP y descomponer todas las funcionalidades _must-have_ (F1-F5) y _should-have_ (S1-S2) en historias de usuario con criterios de aceptación.
+- **Cambios principales**:
+  - Nuevo [`docs/backlog/backlog-mvp.md`](docs/backlog/backlog-mvp.md) con 23 historias de usuario agrupadas por épica (un fichero por historia en `docs/backlog/E<n>-.../`), bloqueos transversales, matriz impacto/complejidad y orden priorizado (las dependencias pesan más que las épicas).
+  - Cierre de dos huecos del PRD detectados al redactar las historias, revisados por la propietaria del producto: editar una entrada ya no permite cambiar su fecha (RF-14, necesario para la historia E2-5) y la línea de tiempo de una tarea (RF-21) se ordena explícitamente de más reciente a más antigua (necesario para E4-2).
+  - Corrección de dos incoherencias en `docs/modelo/interfaz.md`: una rama inalcanzable sobre la fecha de finalización (ya eliminada de RF-23/F3) y un comportamiento no aprobado de «clic para deseleccionar una competencia» que no figuraba en RF-13 ni en el alcance.
+  - Documentación de 3 historias principales (E2-1, E6-2, E6-5) en el apartado 5 de este README, enlazando a sus ficheros del backlog.
+- **Verificación**: comprobado que cada historia existe, tiene criterios de aceptación y sus enlaces relativos resuelven; contrastadas las referencias de bloqueos y matriz (R-1, R-3, R-4, R-6) con la sección 8 de `docs/prd/mvp.md`; revisado que no quedan marcadores `[SUPUESTO]`/`<...>` sin intención.
 
 **Pull Request 2**
 
