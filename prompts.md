@@ -19,7 +19,7 @@
 
 **Prompt 2:** /prd genera el PRD del MVP a partir del alcance y de la propuesta de dominio y la interfaz de usuario
 
-**Prompt 3:** completa en el README los puntos 1.1 y 1.2
+**Prompt 3:** /prd realiza una revisión para detectar inconsistencias con evidencias claras que van a afectar durante la implementación, para cada evidencia clara indica los RF/RNF afectados y solución recomendada, si no ves evidencias claras y objetivas no lo incluyas en el informe
 
 ---
 
