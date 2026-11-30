@@ -109,9 +109,9 @@ Los bloqueos al borrar (hallazgo 7) también tocan md §7.2, pero los he dejado 
 
 **Prompt 1:** define y documenta el modelo de datos (técnico) — traduce docs/modelo/dominio.md al esquema real (tablas/colecciones) con la arquitectura ya definida en docs/arquitectura.md
 
-**Prompt 2:**
+**Prompt 2:** Revisa el modelo de datos técnico de docs/modelo-de-datos.md y el del README (§3.1 y §3.2). Contrástalos entre sí y con docs/prd/mvp.md, docs/modelo/dominio.md, docs/modelo/informe.md, docs/arquitectura.md, docs/adr, docs/api/openapi.yaml, los tickets de docs/backlog y los del README (§6). Solo informa: no edites nada ni hagas commit.
 
-**Prompt 3:**
+**Prompt 3:** Corrige A1, A2 (con ADR)
 
 ---
 

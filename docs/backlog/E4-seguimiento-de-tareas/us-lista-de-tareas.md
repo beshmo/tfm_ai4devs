@@ -51,7 +51,7 @@ IDs provisionales `E4-1.<n>`, **pendientes de ID** como su historia. Cada ticket
 - **Entrega:** migración propia `add_tasks_skills_entries` con el tipo `task_status` y las tablas `task`, `skill`, `task_skill`, `entry` y `entry_item`, con sus claves foráneas compuestas, restricciones `UNIQUE`, el SQL complementario de `CHECK` de esas tablas y sus índices. Las tablas de entradas entran aquí porque la última actividad y el número de entradas se calculan sobre ellas. La secuencia de ID (`task_code_sequence`) queda para [E2-1.1](../E2-registro-diario/us-registrar-entrada-del-dia.md#e2-11--secuencia-de-id-de-tarea). El _seed_ añade tareas y entradas ficticias mínimas: para `demo`, unas 5 tareas en los tres estados con al menos un logro, 2-3 competencias y 3-4 entradas en fechas distintas; para `demo2`, 1-2 tareas y 1 entrada, solo para el aislamiento.
 - **DoD específico:**
   - Antes de la migración se escribe un test de integración por restricción que intenta guardar la fila que debe rechazarse (modelo de datos §5, último párrafo) y se ve fallar.
-  - Un test comprueba que la clave foránea compuesta impide un `entry_item` que mezcle registros de dos usuarias (RF-3).
+  - Los tests comprueban que las claves foráneas compuestas impiden un `entry_item` que mezcle registros de dos usuarias y una tarea vinculada al objetivo de otra usuaria (RF-3, [ADR-0004](../../adr/0004-foranea-compuesta-objetivo.md)).
   - El _seed_ sigue siendo idempotente.
 
 ### E4-1.2 · Lista de tareas en la API

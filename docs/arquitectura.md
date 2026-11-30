@@ -375,6 +375,7 @@ erDiagram
 - `entry`: `UNIQUE (user_id, entry_date)` — una entrada por fecha (RF-10).
 - `entry_item`: `UNIQUE (entry_id, task_id)` — una tarea por entrada (RF-11); guarda posición, nota, estado y las marcas `changedFields` de RF-12, sin los valores (DM-1).
 - `task`: `UNIQUE (user_id, number)` (RF-15); `CHECK ((status = 'COMPLETED') = (completed_on IS NOT NULL))` (RF-24) como red de seguridad de la regla de dominio.
+- Claves foráneas compuestas `(x_id, user_id)` en `entry_item`, `task_skill` y `task` → `objective`: la base rechaza enlazar registros de dos usuarias (RF-3, DM-5 y [ADR-0004](./adr/0004-foranea-compuesta-objetivo.md)).
 - Borrado de tarea u objetivo con `ON DELETE RESTRICT` además de la comprobación del caso de uso (RF-25, RF-30), para que la regla se cumpla "por cualquier camino" (RNF-6).
 - `skill`: `UNIQUE (user_id, name_key)` — normalización sin distinguir mayúsculas (RF-13), con la columna `name_key` calculada por el dominio (decisión DM-3 de [modelo-de-datos.md](./modelo-de-datos.md)).
 - Índices por `(user_id, entry_date)` y `(task_id)` en `entry_item`, suficientes para la escala de RNF-3.
@@ -590,7 +591,7 @@ Tests que se escriben antes que `EntryMerger` y `TaskStateProjector`. Todas las 
 | Requisito                    | Componente principal (backend)                     | Componente principal (frontend)           | Red de seguridad en la base                                  |
 | ---------------------------- | -------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------ |
 | RF-1, RF-2                   | `AuthModule`, `SessionGuard`, sesión en PostgreSQL | `AuthGate`, `LogoutButton`                | Tabla `session` con caducidad                                |
-| RF-3                         | Puertos con `userId` obligatorio                   | —                                         | `user_id` en todas las tablas                                |
+| RF-3                         | Puertos con `userId` obligatorio                   | —                                         | `user_id` en todas las tablas y foráneas compuestas          |
 | RF-4                         | `GetSummary`                                       | `SummaryCounters` + invalidación          | —                                                            |
 | RF-5, RF-6                   | `DomainErrorFilter`                                | `ToastHost`, `InlineConfirm`, `LoadError` | —                                                            |
 | RF-7, RF-8, RF-9             | `SaveDailyEntry` + `X-Client-Date`                 | `EntryEditor`, selectores                 | —                                                            |
