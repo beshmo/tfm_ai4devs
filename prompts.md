@@ -1,6 +1,33 @@
 > Detalla en esta sección los prompts principales utilizados durante la creación del proyecto, que justifiquen el uso de asistentes de código en todas las fases del ciclo de vida del desarrollo. Esperamos un máximo de 3 por sección, principalmente los de creación inicial o los de corrección o adición de funcionalidades que consideres más relevantes.
 > Puedes añadir adicionalmente la conversación completa como link o archivo adjunto si así lo consideras
 
+---
+
+**Herramientas**
+
+- Claude Code
+
+**Modelos**
+
+- Opus 5.5 para análisis, diseño y documentación
+- Sonnet 5.5 para mejora de prompts y revisión de documentación
+
+**Contexto avanzado**
+
+- CLAUDE.md: el CLAUDE.md de la raíz recoge el estado del proyecto, el stack, las herramientas, el flujo OpenSpec y los estándares (TDD, Clean Architecture, OWASP Top 10, idioma, commits y ramas). .claude/CLAUDE.md indica cuándo usar CodeGraph, y AGENTS.md remite al CLAUDE.md raíz para otros agentes.
+- Rules: los estándares están en docs/base-standards.md, resumidos en CLAUDE.md, y el contexto para OpenSpec está en openspec/config.yaml. No se usa .claude/rules/. Algunas reglas se aplican de forma automática:
+  - Permisos (.claude/settings.json): impiden que Claude edite prompts.md y los documentos de docs/propuesta/.
+  - Hook de Claude Code: bloquea los git commit en main.
+  - Hooks de Husky: pre-commit ejecuta los tests (aún sin configurar) y lint-staged; commit-msg rechaza el trailer Co-Authored-By.
+- Subagentes: product-agent (modelo Opus) redacta y revisa la documentación de producto y su coherencia: alcance, PRD, backlog, historias, tickets, modelo de datos y API. Tiene fuentes de verdad, reglas inviolables y herramientas limitadas a lectura, búsqueda y edición; no escribe código de aplicación.
+- Skills:
+  - Propias: alcance-mvp, prd-mvp y backlog-mvp, con el procedimiento para generar cada documento desde su plantilla (docs/templates/). Están asignadas a product-agent.
+  - OpenSpec: seis skills openspec-* (explore, propose, apply, verify, sync y archive) para el desarrollo guiado por especificaciones.
+- Comandos: /alcance, /prd y /backlog delegan en product-agent; /opsx:* da acceso al flujo OpenSpec.
+- MCP y plugins: servidor MCP CodeGraph (.mcp.json) y plugin security-guidance, configurados en el proyecto. A nivel de usuario hay otros plugins habilitados, como superpowers, context7, playwright y commit-commands.
+
+---
+
 ## Índice
 
 1. [Descripción general del producto](#1-descripción-general-del-producto)
