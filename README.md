@@ -13,11 +13,17 @@
 
 ## 0. Ficha del proyecto
 
-### **0.1. Tu nombre completo:** Esperanza Pérez Sánchez
+### **0.1. Tu nombre completo:**
 
-### **0.2. Nombre del proyecto:** Diario de trabajo (`diario`)
+Esperanza Pérez Sánchez
 
-### **0.3. Descripción breve del proyecto:** Aplicación web personal para registrar tareas diarias, su estado y resultado, y generar informes de evaluación de objetivos.
+### **0.2. Nombre del proyecto:**
+
+Diario de trabajo (`diario`)
+
+### **0.3. Descripción breve del proyecto:**
+
+Aplicación web personal para registrar tareas diarias, su estado y resultado, y generar informes de evaluación de objetivos.
 
 ### **0.4. URL del proyecto:**
 
