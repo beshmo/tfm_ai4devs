@@ -270,9 +270,9 @@ Es un `enum` de PostgreSQL generado por Prisma. Los mismos valores están en `Ta
 
 - `UNIQUE (entry_id, task_id)`: una tarea, una vez por entrada (RF-11); la fusión (RF-10) actualiza el elemento existente en vez de insertar otro.
 - Índice por `task_id`: línea de tiempo de una tarea (RF-21), última actividad y número de entradas (RF-20) y las comprobaciones de RF-12 y RF-14.
-- **Los `changed_*` son los `changedFields` de D-4.** Al guardar, se calcula cada uno comparando el valor del elemento con el que tenía la tarea en ese momento ("un dato cuenta como cambiado si difería", RF-12). Reglas de mantenimiento:
-  - **Fusión en la misma fecha** (RF-10): el elemento fusionado queda con `changed_x = anterior OR nuevo`.
-  - **Edición de la entrada** (RF-14): un elemento que se conserva mantiene sus `changed_*` anteriores y suma (`OR`) los que cambie en esta edición; uno que se quita se borra con sus marcas.
+- **Los `changed_*` son los `changedFields` de D-4.** Los calcula solo `EntryMerger` (arquitectura §5.3), comparando el valor del elemento con el que tenía la tarea **antes de aplicar el elemento** ("un dato cuenta como cambiado si difería", RF-12). Un dato ausente no se marca; las competencias se comparan como conjunto, por `name_key`, y reordenarlas no cuenta como cambio ni reescribe `task_skill.position`. Reglas de mantenimiento:
+  - **Fusión en la misma fecha** (RF-10, `EntryMerger.merge`): el elemento fusionado queda con `changed_x = anterior OR nuevo`.
+  - **Edición de la entrada** (RF-14, `EntryMerger.replace`): un elemento que se conserva mantiene sus `changed_*` anteriores y suma (`OR`) los que cambie en esta edición; uno que se quita se borra con sus marcas.
   - **Cambios desde Tareas** (RF-23): no crean ni tocan elementos, así que nunca activan la protección.
 - **No se guarda una instantánea de los valores de detalle** en el elemento (decisión DM-1): la protección de RF-12 solo necesita saber si una entrada posterior _cambió_ el dato, y el recálculo de RF-14 no toca los datos de detalle. El valor vigente vive solo en `task`. El estado sí se guarda (`status`), porque RF-14 recalcula a partir de él y la línea de tiempo marca sus cambios (RF-21).
 
@@ -544,7 +544,7 @@ Dentro de la transacción de `SaveDailyEntry`, en este orden:
    SELECT id FROM entry WHERE user_id = $1 AND entry_date = $2 FOR UPDATE;
    ```
 
-3. Bloquear las tareas afectadas en orden de `id` (evita interbloqueos entre dos guardados con tareas en común) y leer su estado actual:
+3. Bloquear las tareas afectadas en orden de `id` (evita interbloqueos entre dos guardados con tareas en común) y leer sus valores actuales (también sus competencias, en `task_skill`):
 
    ```sql
    SELECT * FROM task WHERE user_id = $1 AND id = ANY($2) ORDER BY id FOR UPDATE;
@@ -565,13 +565,13 @@ Dentro de la transacción de `SaveDailyEntry`, en este orden:
    WHERE ei.task_id = $1 AND e.entry_date > $2;
    ```
 
-   Con eso y el elemento del formulario, `EntryMerger` y `TaskStateProjector` deciden: el estado (y `completed_on = entry_date` si es `COMPLETED`) solo se aplica si `mentioned_later` es falso; cada dato de detalle, solo si su `*_changed_later` es falso.
+   Con eso, el elemento del formulario y los valores leídos en el paso 3, `EntryMerger` calcula primero las marcas `changed_*` (§3.9) y después `TaskStateProjector` decide: el estado (y `completed_on = entry_date` si es `COMPLETED`) solo se aplica si `mentioned_later` es falso; cada dato de detalle, solo si su `*_changed_later` es falso.
 
 5. Escribir `entry_item` (insertar o fusionar), `task`, `task_skill` y `skill` (creando o borrando las que haga falta), y hacer `COMMIT`. Si cualquier paso falla, incluido un `CHECK`, se deshace todo.
 
 ### 7.2 Eliminar una entrada o quitar un elemento (RF-14)
 
-Para cada tarea afectada, tras borrar las filas (la de `entry` arrastra sus `entry_item` por `CASCADE`):
+Para cada tarea afectada, **antes de borrar las filas** y dentro de la misma transacción, se leen sus dos menciones más recientes:
 
 ```sql
 SELECT ei.status, e.entry_date
@@ -579,10 +579,20 @@ FROM entry_item ei
 JOIN entry e ON e.id = ei.entry_id
 WHERE ei.task_id = $1
 ORDER BY e.entry_date DESC
-LIMIT 1;
+LIMIT 2;
 ```
 
-Si devuelve una fila, `status` pasa a ser el de esa fila y `completed_on` su `entry_date` si es `COMPLETED` (`NULL` si no). Si no devuelve nada, la tarea se queda como estaba. No se tocan objetivo, competencias, resultado, evidencias ni logro. Como una tarea solo puede tener un elemento por entrada y una entrada por fecha, `entry_date` es única por tarea y el `ORDER BY` no tiene empates.
+| Resultado                                                                        | Efecto en la tarea                                                                                          |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| La primera fila es de la entrada que se elimina o edita, y hay una segunda fila  | `status` pasa a ser el de la segunda fila y `completed_on` su `entry_date` si es `COMPLETED` (`NULL` si no) |
+| La primera fila es de otra entrada (la mención eliminada no era la más reciente) | `status` y `completed_on` no cambian                                                                        |
+| La primera fila es de la entrada que se elimina o edita, y no hay segunda        | `status` y `completed_on` no cambian; la tarea queda sin entradas                                           |
+
+La comprobación va antes porque, una vez borradas las filas, no se puede distinguir si la mención eliminada era la más reciente, y recalcular sin saberlo borraría un cambio hecho en Tareas. Después se borran las filas (la de `entry` arrastra sus `entry_item` por `CASCADE`). No se tocan objetivo, competencias, resultado, evidencias ni logro. Como una tarea solo puede tener un elemento por entrada y una entrada por fecha, `entry_date` es única por tarea y el `ORDER BY` no tiene empates.
+
+**Elementos conservados o añadidos al editar.** Siguen el paso 4 de §7.1. Además, en un elemento conservado el estado solo se aplica si difiere de `entry_item.status` leído antes de actualizar la fila.
+
+Las reglas de estado de este apartado son las de [ADR-0003](./adr/0003-estado-de-tarea-sin-reproyeccion.md) (Aceptada).
 
 ### 7.3 Lecturas
 

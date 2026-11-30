@@ -18,11 +18,12 @@ Modelo básico:
 
 Invariantes que debes proteger en cada historia, ticket, esquema y endpoint:
 
-- Rellenar una fecha pasada nunca sobrescribe, dato a dato, un valor de tarea fijado por una entrada más reciente (estado, fecha de finalización, objetivo, competencias, resultado o impacto, evidencias y marca de logro): cada dato se propaga a la tarea solo si ninguna entrada con fecha posterior cambió ese mismo dato.
+- Rellenar una fecha pasada nunca sobrescribe, dato a dato, un valor de tarea fijado por una entrada más reciente: el estado y la fecha de finalización se propagan a la tarea solo si ninguna entrada con fecha posterior la menciona; cada uno de los demás datos (objetivo, competencias, resultado o impacto, evidencias y marca de logro), solo si ninguna entrada con fecha posterior cambió ese mismo dato. Enviar las mismas competencias en otro orden no es un cambio y conserva el orden que tenían.
+- Al editar una entrada, un elemento que ya estaba en ella solo propaga su estado si difiere del que tenía guardado: corregir solo la nota no sobrescribe un cambio hecho después desde la pestaña Tareas.
 - La fecha de finalización que se fija al marcar `Completada` desde una entrada es la fecha de esa entrada, nunca la de hoy ni la de la última actividad; si la tarea ya estaba `Completada`, marcarla de nuevo en una entrada posterior mueve la fecha a la de esa entrada.
 - Rellenar una fecha que ya tiene entrada fusiona los elementos; nunca crea una entrada duplicada para esa fecha. Si la tarea ya tenía elemento ese día, las notas se concatenan sin rechazar el guardado y sin ningún aviso especial.
 - La misma tarea no puede aparecer dos veces entre los elementos de un mismo guardado.
-- Al eliminar una entrada, o quitar un elemento al editarla, el estado y la fecha de finalización de cada tarea afectada se recalculan a partir de la entrada restante más reciente que la mencione; si no queda ninguna, la tarea conserva su estado y su fecha de finalización tal como estaban.
+- Al eliminar una entrada, o quitar un elemento al editarla, el estado y la fecha de finalización de cada tarea afectada se recalculan a partir de la entrada restante más reciente que la mencione, solo si lo eliminado era su mención más reciente; si no lo era, o si no queda ninguna, la tarea conserva su estado y su fecha de finalización tal como estaban.
 - Una tarea referenciada por alguna entrada no puede eliminarse; un objetivo con tareas vinculadas tampoco.
 - La fecha de finalización solo existe mientras el estado es `Completada`.
 - Toda consulta se limita al usuario autenticado; una petición sin autenticar devuelve `401`. La sesión termina al cerrarla explícitamente o a los 30 minutos de inactividad.

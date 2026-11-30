@@ -157,7 +157,7 @@ flowchart TB
 
     subgraph domain["domain (TS puro)"]
         ent["Entidades y VO<br/>Entry · EntryItem · Task · Objective · Skill<br/>TaskCode"]
-        rules["Servicios de dominio<br/>EntryMerger · TaskStateProjector<br/>SkillNormalizer · ReportBuilder · MarkdownRenderer"]
+        rules["Servicios de dominio<br/>EntryMerger (fusión · reemplazo · marcas changedFields)<br/>TaskStateProjector (estado y datos de la tarea)<br/>SkillNormalizer · ReportBuilder · MarkdownRenderer"]
         ports["Puertos<br/>EntryRepository · TaskRepository · ObjectiveRepository<br/>SkillRepository · TaskCodeSequence · UnitOfWork<br/>PasswordHasher · UserRepository"]
     end
 
@@ -222,14 +222,24 @@ WHERE user_id = $1 RETURNING last_number;
 
 El bloqueo de fila serializa dos creaciones simultáneas; como el contador nunca baja, un ID eliminado no se reutiliza. Además, la restricción `UNIQUE (user_id, number)` en `task` garantiza que nunca se guarden dos tareas con el mismo ID aunque fallara la lógica; si salta, el caso de uso reintenta la transacción un número acotado de veces (RNF-5).
 
-**`EntryMerger`** (RF-10, RF-11) — función pura que recibe la entrada existente de la fecha (o ninguna) y los elementos del formulario, rechaza tareas repetidas en el formulario (`DuplicateTaskInEntryError`) y devuelve la entrada fusionada: concatena notas con una línea en blanco (o deja la no vacía), toma el estado nuevo y conserva el orden de guardado.
+**`EntryMerger`** (RF-10, RF-11, RF-12, RF-14) — servicio puro y **único componente que calcula las marcas `changedFields`**. Recibe la entrada existente (o ninguna), los elementos del formulario ya normalizados por `SkillNormalizer` y los valores que tenían las tareas **antes de aplicar ningún elemento**; rechaza tareas repetidas en el formulario (`DuplicateTaskInEntryError`). Tiene dos operaciones:
 
-**`TaskStateProjector`** (RF-12, RF-14, RF-23, RF-24) — el corazón de las reglas de integridad. En lugar de aplicar cambios "por orden de guardado", **proyecta** el estado de la tarea a partir de su historial de elementos ordenado por fecha de entrada:
+| Operación                                      | Nota                                                                        | Estado del elemento | Orden                                          | Marcas                                                                                                                        |
+| ---------------------------------------------- | --------------------------------------------------------------------------- | ------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `merge` — fusión (`PUT`, `SaveDailyEntry`)     | Concatena con una línea en blanco; si una está vacía, queda la otra (RF-10) | El nuevo            | El de guardado; las tareas nuevas van al final | Anterior **O** nueva, en cada dato. Los elementos no enviados no cambian                                                      |
+| `replace` — reemplazo (`PATCH`, `UpdateEntry`) | Sustituye la anterior                                                       | El nuevo            | El del formulario                              | Elemento conservado: mantiene las suyas y suma las nuevas. Añadido: las nuevas. Quitado: las pierde. Conservado = misma tarea |
 
-- Cada `EntryItem` guarda el estado elegido y, para los datos de detalle (objetivo, competencias, resultado, evidencias, logro), solo si ese guardado **lo cambió** (`changedFields`), sin guardar el valor (decisión DM-1 de [modelo-de-datos.md](./modelo-de-datos.md)); el valor vigente vive solo en la tarea. La marca se calcula al guardar comparándolo con el valor que tenía la tarea (RF-12, «un dato cuenta como cambiado si difería»).
-- **Estado y fecha de finalización**: los fija el elemento de la entrada más reciente que menciona la tarea; si es `Completada`, la fecha de finalización es la de esa entrada; si no, se borra. Si no queda ningún elemento, se conservan los valores actuales (RF-14).
-- **Cada dato de detalle**: el valor de un elemento se aplica solo si ninguna entrada con fecha posterior tiene ese dato en `changedFields`.
-- **Cambios desde Tareas** (RF-23): no crean elementos; el caso de uso `UpdateTask` fija la fecha de finalización a la última actividad o a "hoy" y el proyector no se vuelve a ejecutar sobre ese cambio hasta la siguiente operación del Diario.
+- Una marca nueva indica que el valor enviado difiere del que tenía la tarea (RF-12), **aunque la protección impida después aplicarlo**. Un dato ausente no se compara ni se marca. Una tarea recién creada se compara con sus valores vacíos: sin objetivo, competencias, resultado ni evidencias, y sin marca de logro.
+- Las competencias se comparan **como conjunto, por `name_key`**: cambiar solo el orden no cuenta como cambio y tampoco se aplica a la tarea (decisión de la propietaria, 2026-11-30).
+- Cada elemento guarda el estado elegido y sus marcas, sin los valores (decisión DM-1 de [modelo-de-datos.md](./modelo-de-datos.md)); el valor vigente vive solo en la tarea.
+- `replace` indica además qué elementos se han quitado y, en cada conservado, si su estado difiere del que tenía guardado.
+
+**`TaskStateProjector`** (RF-12, RF-14, RF-24) — decide qué pasa de los elementos a la tarea, por fecha de entrada y nunca por orden de guardado. No calcula marcas: solo lee las de las entradas posteriores. **No reproyecta el estado desde el historial**: parte del estado vigente de la tarea, que puede venir de la pestaña Tareas, y solo lo cambia en los casos siguientes. Estas reglas son las de [ADR-0003](./adr/0003-estado-de-tarea-sin-reproyeccion.md) (Aceptada), que corrige D-4:
+
+- **Al guardar o editar — estado y fecha de finalización**: el estado del elemento se aplica solo si ninguna entrada con fecha posterior menciona la tarea; si es `Completada`, la fecha de finalización es la de la entrada; si no, se borra (RF-12). Un elemento **conservado** en una edición exige además que su estado difiera del que tenía guardado: corregir solo la nota no pisa un cambio hecho en Tareas (decisión de la propietaria, 2026-11-30). La fusión (`PUT`) no lleva esta condición.
+- **Al guardar o editar — cada dato de detalle**: un valor que difiere del de la tarea se aplica solo si ninguna entrada con fecha posterior tiene ese dato en `changedFields`.
+- **Al eliminar una entrada o quitar un elemento**: solo se recalcula si era la mención más reciente de la tarea **y** queda alguna otra; el estado pasa a ser el de la mención restante más reciente y la fecha de finalización, la de esa entrada si es `Completada`, o ninguna si no lo es. En cualquier otro caso, el estado y la fecha de finalización no cambian. Los datos de detalle no se tocan nunca (RF-14).
+- **Cambios desde Tareas** (RF-23): no crean elementos; `UpdateTask` fija o borra la fecha de finalización. Rellenar una fecha anterior a otra mención, o eliminar una mención antigua, nunca revierte el estado ni la fecha de finalización fijados así. Sí los cambian guardar un elemento sin menciones posteriores (RF-12) y eliminar la mención más reciente cuando queda otra (RF-14).
 - Invariante comprobada en la entidad `Task`: `completedOn !== null ⇔ status === 'Completada'` (RF-24). Cualquier camino que la incumpla lanza un error de dominio antes de persistir.
 
 **`SkillNormalizer`** (RF-13) — compara sin distinguir mayúsculas (y recortando espacios), reutiliza la grafía ya existente de la usuaria y elimina duplicados dentro de la misma tarea. Las sugerencias son una consulta por prefijo/subcadena sobre las competencias de la usuaria.
@@ -262,9 +272,11 @@ sequenceDiagram
     S->>DB: crear objetivos nuevos (solo título)
     S->>DB: UPDATE task_code_sequence … RETURNING (por cada tarea nueva)
     S->>DB: INSERT task (T-00n)
-    S->>DB: SELECT entrada de la fecha + elementos de las tareas afectadas
-    S->>D: fusionar (RF-10) y proyectar estado/datos por fecha (RF-12)
-    D-->>S: entrada fusionada + tareas proyectadas
+    S->>DB: SELECT entrada de la fecha + valores actuales de las tareas<br/>+ menciones y marcas de entradas posteriores
+    S->>D: EntryMerger.merge: fusionar (RF-10) y calcular changedFields<br/>con los valores previos de las tareas
+    D-->>S: entrada fusionada con sus marcas
+    S->>D: TaskStateProjector: aplicar estado y datos por fecha (RF-12)
+    D-->>S: tareas actualizadas
     S->>DB: UPSERT entry / entry_item, UPDATE task, skills normalizadas
     UoW->>DB: COMMIT (o ROLLBACK completo: RNF-5)
     S-->>C: entrada guardada
@@ -273,7 +285,10 @@ sequenceDiagram
     W-->>U: toast "Entrada guardada"
 ```
 
-Eliminar una entrada o quitar un elemento (`DeleteEntry`, `UpdateEntry`) sigue el mismo patrón: transacción, recálculo con `TaskStateProjector` sobre los elementos que quedan, persistencia y, en el cliente, invalidación de consultas.
+Editar y eliminar siguen el mismo patrón de transacción, persistencia e invalidación de consultas en el cliente, con estas diferencias:
+
+- **`UpdateEntry` (`PATCH`)**: lee la entrada y los valores previos de las tareas; `EntryMerger.replace` sustituye los elementos y calcula las marcas; `TaskStateProjector` aplica los conservados y los añadidos con las reglas de §5.3. Los elementos quitados se tratan como en `DeleteEntry`.
+- **`DeleteEntry` (`DELETE`)**: **antes de borrar las filas**, comprueba en cada tarea afectada si la mención eliminada es la más reciente y si queda otra. Solo entonces recalcula `TaskStateProjector`; si no, la tarea no se modifica ([modelo-de-datos.md](./modelo-de-datos.md) §7.2).
 
 ### 5.5 Flujo: generar el informe
 
@@ -530,31 +545,70 @@ El pipeline no despliega en DOKS (ADR-0001). Las imágenes se construyen solo en
 
 Todo se escribe siguiendo TDD (`docs/base-standards.md`): primero el test con el ejemplo del PRD, luego el código.
 
+### 9.1 Casos de integridad del registro diario
+
+Tests que se escriben antes que `EntryMerger` y `TaskStateProjector`. Todas las fechas son de 2026. Cada mención se escribe «fecha: estado». "Completada en Tareas" significa cambiada después de las menciones indicadas (RF-23). Tras cada caso se comprueba también RF-24.
+
+**Estado y fecha de finalización.** Donde se edita para quitar un elemento, la entrada contiene otra tarea, porque no puede quedar vacía.
+
+| #    | Regla           | Estado inicial                                                                          | Acción                                                       | Resultado esperado                                                                    |
+| ---- | --------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| S-01 | RF-14, RF-23    | T-007 — 05-07: `En curso`; 05-14: `En curso`. Completada en Tareas (finalización 05-14) | `DELETE` 05-07 (mención antigua)                             | T-007 sigue `Completada`, finalización 05-14                                          |
+| S-02 | RF-14, RF-23    | Como S-01                                                                               | `PATCH` 05-07 que quita T-007                                | T-007 sigue `Completada`, finalización 05-14                                          |
+| S-03 | RF-12, RF-23    | T-007 — 05-14: `En curso`. Completada en Tareas (finalización 05-14)                    | `PUT` 05-10, T-007 `En curso` (fecha pasada)                 | El elemento del 05-10 guarda `En curso`; T-007 sigue `Completada`, finalización 05-14 |
+| S-04 | RF-12, RF-23    | T-007 — 05-14: `Completada`. Pasada a `En curso` en Tareas (sin finalización)           | `PUT` 05-10, T-007 `Completada`                              | El elemento guarda `Completada`; T-007 sigue `En curso`, sin finalización             |
+| S-05 | RF-12           | T-007 — 03-10: `En curso`. Completada en Tareas (finalización 03-10). Hoy = 03-20       | `PUT` 03-15, T-007 `En curso` (sin menciones posteriores)    | T-007 `En curso`, sin finalización                                                    |
+| S-06 | RF-12           | T-001 — 03-12: `Completada` (finalización 03-12)                                        | `PUT` 03-15, T-001 `Completada`                              | T-001 `Completada`, finalización 03-15                                                |
+| S-07 | RF-14           | T-006 — 04-01: `En curso`; 04-08: `Completada` (finalización 04-08)                     | `DELETE` 04-08 (mención más reciente)                        | T-006 `En curso`, sin finalización                                                    |
+| S-08 | RF-14           | T-006 — 04-01: `Completada`; 04-08: `En pausa` (sin finalización)                       | `PATCH` 04-08 que quita T-006                                | T-006 `Completada`, finalización 04-01                                                |
+| S-09 | RF-14           | T-006 — 04-01: `En curso`; 04-08: `En curso`. Completada en Tareas (finalización 04-08) | `DELETE` 04-08 (más reciente, queda otra)                    | T-006 `En curso`, sin finalización: se recalcula aunque hubiera un cambio en Tareas   |
+| S-10 | RF-14           | T-014 — 04-15: `Completada` (finalización 04-15)                                        | `DELETE` 04-15 (única mención)                               | T-014 se conserva `Completada`, finalización 04-15, con 0 entradas                    |
+| S-11 | RF-14           | T-014 — 04-15: `En curso`. Completada en Tareas (finalización 04-15)                    | `DELETE` 04-15 (única mención)                               | T-014 se conserva `Completada`, finalización 04-15, con 0 entradas                    |
+| S-12 | RF-14           | T-015 — 04-20: `En pausa`                                                               | `PATCH` 04-20 que quita T-015 (única mención)                | T-015 se conserva `En pausa`, sin finalización, con 0 entradas                        |
+| S-13 | RF-12, ADR-0003 | T-007 — 05-14: `En curso`, nota "Migracion". Completada en Tareas (finalización 05-14)  | `PATCH` 05-14, nota "Migración", estado `En curso` sin tocar | La nota cambia; T-007 sigue `Completada`, finalización 05-14                          |
+| S-14 | RF-12, ADR-0003 | Como S-13                                                                               | `PATCH` 05-14, T-007 a `En pausa`                            | Elemento y tarea `En pausa`, sin finalización                                         |
+| S-15 | RF-12           | T-007 — 05-07: `En curso`; 05-14: `En curso`                                            | `PATCH` 05-07, T-007 a `Completada`                          | El elemento del 05-07 guarda `Completada`; T-007 sigue `En curso`, sin finalización   |
+| S-16 | RF-10, RF-12    | T-007 — 05-14: `En curso`. Completada en Tareas (finalización 05-14)                    | `PUT` 05-14, T-007 `En curso` (fusión)                       | T-007 `En curso`, sin finalización: la condición de S-13 es solo de `PATCH`           |
+
+**Marcas `changedFields`.** Entre llaves, las marcas del elemento; las no citadas son falsas.
+
+| #    | Regla        | Estado inicial                                                                                                                   | Acción                                                                                               | Resultado esperado                                                                                                                  |
+| ---- | ------------ | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| M-01 | RF-12        | T-002 con resultado "Borrador" y competencias [SQL]; sin entradas                                                                | `PUT` 04-10, resultado "Latencia reducida un 30 %", competencias [SQL], sin enviar evidencias        | Marcas {resultado}; las evidencias no se tocan                                                                                      |
+| M-02 | RF-12        | Tarea nueva                                                                                                                      | `PUT` 04-10, "Nueva tarea…" con resultado "Borrador" y competencias []                               | Marcas {resultado}: se compara con los valores vacíos                                                                               |
+| M-03 | RF-10, RF-12 | T-002 — 04-10: nota "Medición inicial", marcas {resultado}; tarea con resultado "Latencia reducida un 30 %" y competencias [SQL] | `PUT` 04-10, nota "Panel publicado", mismo resultado, competencias [SQL, Grafana] (fusión)           | Nota "Medición inicial", línea en blanco, "Panel publicado"; marcas {resultado, competencias}                                       |
+| M-04 | RF-14, RF-12 | T-002 — 04-10: nota "Medición inicial", marcas {resultado}; tarea sin marca de logro y resultado "Latencia reducida un 30 %"     | `PATCH` 04-10, nota "Medición final", mismo resultado, marca de logro activada (elemento conservado) | Nota "Medición final"; marcas {resultado, logro}; la tarea queda con marca de logro                                                 |
+| M-05 | RF-14, RF-12 | T-002 — 04-03: `En curso`, sin marcas; 04-10: `En curso`, marcas {resultado}; resultado "Latencia reducida un 30 %"              | 1) `PATCH` 04-10 que quita T-002. 2) `PUT` 04-03, T-002 con resultado "Primer prototipo"             | 1) Las marcas del 04-10 desaparecen y el resultado no cambia. 2) T-002 pasa a "Primer prototipo" y el 04-03 queda con {resultado}   |
+| M-06 | RF-12        | T-002 — 04-10: marcas {resultado, logro}; resultado "Latencia reducida un 30 %", logro activado, competencias [SQL]              | `PUT` 04-03, resultado "Primer prototipo", logro desactivado, competencias [SQL, Grafana]            | La tarea conserva resultado y logro, y gana Grafana; el 04-03 queda con {resultado, logro, competencias}, aunque dos no se apliquen |
+| M-07 | RF-12, RF-13 | T-002 con competencias [SQL, Python], sin menciones posteriores                                                                  | `PUT` 04-10, competencias [python, SQL]                                                              | Sin marcas; la tarea conserva [SQL, Python] en ese orden                                                                            |
+| M-08 | RF-12, RF-23 | T-003 — 04-10: sin marcas. Después, resultado "Informe publicado" puesto en Tareas                                               | `PUT` 04-03, resultado "Borrador"                                                                    | T-003 pasa a "Borrador": los cambios de Tareas no activan la protección; el 04-03 queda con {resultado}                             |
+
 ---
 
 ## 10. Trazabilidad de requisitos a componentes
 
-| Requisito                 | Componente principal (backend)                     | Componente principal (frontend)           | Red de seguridad en la base                                  |
-| ------------------------- | -------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------ |
-| RF-1, RF-2                | `AuthModule`, `SessionGuard`, sesión en PostgreSQL | `AuthGate`, `LogoutButton`                | Tabla `session` con caducidad                                |
-| RF-3                      | Puertos con `userId` obligatorio                   | —                                         | `user_id` en todas las tablas                                |
-| RF-4                      | `GetSummary`                                       | `SummaryCounters` + invalidación          | —                                                            |
-| RF-5, RF-6                | `DomainErrorFilter`                                | `ToastHost`, `InlineConfirm`, `LoadError` | —                                                            |
-| RF-7, RF-8, RF-9          | `SaveDailyEntry` + `X-Client-Date`                 | `EntryEditor`, selectores                 | —                                                            |
-| RF-10, RF-11              | `EntryMerger`                                      | —                                         | `UNIQUE (user_id, entry_date)`, `UNIQUE (entry_id, task_id)` |
-| RF-12, RF-14, RF-24       | `TaskStateProjector`, entidad `Task`               | —                                         | `CHECK` estado ⇔ fecha de finalización                       |
-| RF-13                     | `SkillNormalizer`, `SuggestSkills`                 | `SkillsInput`                             | `UNIQUE (user_id, name_key)` (DM-3)                          |
-| RF-15                     | `TaskCodeSequence`                                 | —                                         | `UNIQUE (user_id, number)`, contador por usuaria             |
-| RF-16…RF-19               | `ListEntries`                                      | `EntryHistory`                            | —                                                            |
-| RF-20…RF-23, RF-25, RF-26 | `ListTasks`, `UpdateTask`, `DeleteTask`            | `TaskList`, `TaskDetail`, `TaskFilters`   | `ON DELETE RESTRICT`                                         |
-| RF-27…RF-31               | Casos de uso de objetivos                          | `ObjectiveList`, `ObjectiveForm`          | `ON DELETE RESTRICT`                                         |
-| RF-32                     | Validación de `from`/`to`                          | `PeriodSelector` + `computePeriod`        | —                                                            |
-| RF-33…RF-39               | `ReportBuilder`, `MarkdownRenderer`                | Secciones del informe, exportación        | —                                                            |
-| RF-40 (S1)                | — (usa el `ReportModel`)                           | `DownloadPdf`                             | —                                                            |
-| RNF-2, RNF-3              | Informe en memoria, índices por usuaria y fecha    | Caché de TanStack Query                   | Índices                                                      |
-| RNF-4                     | `CalendarDate`, `X-Client-Date`                    | `CalendarDate` en `shared/kernel`         | Columnas `date`                                              |
-| RNF-5, RNF-6              | `UnitOfWork` (una transacción por caso de uso)     | El formulario conserva lo escrito         | Restricciones                                                |
-| RNF-7, RNF-12             | Secretos por entorno, _seed_ ficticio idempotente  | —                                         | —                                                            |
+| Requisito                    | Componente principal (backend)                     | Componente principal (frontend)           | Red de seguridad en la base                                  |
+| ---------------------------- | -------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------ |
+| RF-1, RF-2                   | `AuthModule`, `SessionGuard`, sesión en PostgreSQL | `AuthGate`, `LogoutButton`                | Tabla `session` con caducidad                                |
+| RF-3                         | Puertos con `userId` obligatorio                   | —                                         | `user_id` en todas las tablas                                |
+| RF-4                         | `GetSummary`                                       | `SummaryCounters` + invalidación          | —                                                            |
+| RF-5, RF-6                   | `DomainErrorFilter`                                | `ToastHost`, `InlineConfirm`, `LoadError` | —                                                            |
+| RF-7, RF-8, RF-9             | `SaveDailyEntry` + `X-Client-Date`                 | `EntryEditor`, selectores                 | —                                                            |
+| RF-10, RF-11                 | `EntryMerger` (`merge`, `replace`)                 | —                                         | `UNIQUE (user_id, entry_date)`, `UNIQUE (entry_id, task_id)` |
+| RF-12 (marcas)               | `EntryMerger` (`changedFields`)                    | —                                         | Columnas `changed_*`                                         |
+| RF-12 (efecto), RF-14, RF-24 | `TaskStateProjector`, entidad `Task`               | —                                         | `CHECK` estado ⇔ fecha de finalización                       |
+| RF-13                        | `SkillNormalizer`, `SuggestSkills`                 | `SkillsInput`                             | `UNIQUE (user_id, name_key)` (DM-3)                          |
+| RF-15                        | `TaskCodeSequence`                                 | —                                         | `UNIQUE (user_id, number)`, contador por usuaria             |
+| RF-16…RF-19                  | `ListEntries`                                      | `EntryHistory`                            | —                                                            |
+| RF-20…RF-23, RF-25, RF-26    | `ListTasks`, `UpdateTask`, `DeleteTask`            | `TaskList`, `TaskDetail`, `TaskFilters`   | `ON DELETE RESTRICT`                                         |
+| RF-27…RF-31                  | Casos de uso de objetivos                          | `ObjectiveList`, `ObjectiveForm`          | `ON DELETE RESTRICT`                                         |
+| RF-32                        | Validación de `from`/`to`                          | `PeriodSelector` + `computePeriod`        | —                                                            |
+| RF-33…RF-39                  | `ReportBuilder`, `MarkdownRenderer`                | Secciones del informe, exportación        | —                                                            |
+| RF-40 (S1)                   | — (usa el `ReportModel`)                           | `DownloadPdf`                             | —                                                            |
+| RNF-2, RNF-3                 | Informe en memoria, índices por usuaria y fecha    | Caché de TanStack Query                   | Índices                                                      |
+| RNF-4                        | `CalendarDate`, `X-Client-Date`                    | `CalendarDate` en `shared/kernel`         | Columnas `date`                                              |
+| RNF-5, RNF-6                 | `UnitOfWork` (una transacción por caso de uso)     | El formulario conserva lo escrito         | Restricciones                                                |
+| RNF-7, RNF-12                | Secretos por entorno, _seed_ ficticio idempotente  | —                                         | —                                                            |
 
 ---
 
@@ -562,16 +616,16 @@ Todo se escribe siguiendo TDD (`docs/base-standards.md`): primero el test con el
 
 Decisiones que no estaban en ADR-0001 ni en ADR-0002, revisadas y aprobadas por la propietaria el 2026-11-23. Cambiar cualquiera de ellas exige un ADR propio que la sustituya.
 
-| #   | Decisión                                                                                                | Motivo                                                                                                                   | Alternativa descartada                                                           |
-| --- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| D-1 | nginx sirve la SPA y la API se expone en el mismo origen bajo `/api`                                    | Cookie `SameSite=Strict`, sin CORS, misma topología en local y en Kubernetes                                             | Dominios separados para `web` y `api` con CORS                                   |
-| D-2 | El informe y su Markdown se generan en el **backend**; el PDF, en el navegador                          | El Markdown es una regla de dominio con test byte a byte (RF-39); el PDF debe generarse en el navegador (RF-40)          | Generar el Markdown en el frontend (duplicaría la lógica del informe en React)   |
-| D-3 | "Hoy" viaja en `X-Client-Date`, aceptado a ±1 día de la fecha UTC del servidor                          | El PRD fija la fecha local del navegador, pero RF-7 y RF-23 se aplican en el servidor                                    | Usar la fecha del servidor (rompe RNF-4 cerca de medianoche)                     |
-| D-4 | Estado y datos de tarea se **proyectan** desde el historial de elementos (`changedFields` por elemento) | RF-12 y RF-14 deciden por fecha de entrada, no por orden de guardado; proyectar evita casos borde de aplicar diferencias | Aplicar cambios incrementales sobre la tarea en cada guardado                    |
-| D-5 | Secuencia de ID en una tabla contador por usuaria, más `UNIQUE` y reintento acotado                     | Cumple RF-15 (sin reutilizar ID eliminados) con un bloqueo de fila, sin `SERIALIZABLE` global                            | `MAX(number) + 1` (reutiliza el ID más alto eliminado y compite en concurrencia) |
-| D-6 | Contratos con zod en `packages/shared`                                                                  | Un solo esquema valida en el backend y tipa el frontend                                                                  | `class-validator` en Nest y tipos duplicados en React                            |
-| D-7 | TanStack Query para estado de servidor, invalidando tras cada mutación                                  | Resuelve carga, error y resumen en vivo (RF-4, RF-6) sin replicar reglas en el cliente                                   | Redux o un almacén global con lógica de dominio en el cliente                    |
-| D-8 | Recursos de otra usuaria responden `404`, no `403`                                                      | No revela la existencia de registros ajenos (RF-3, A01)                                                                  | `403 Forbidden`                                                                  |
+| #   | Decisión                                                                                                                                                                                                                                                                                                                                                     | Motivo                                                                                                                   | Alternativa descartada                                                           |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| D-1 | nginx sirve la SPA y la API se expone en el mismo origen bajo `/api`                                                                                                                                                                                                                                                                                         | Cookie `SameSite=Strict`, sin CORS, misma topología en local y en Kubernetes                                             | Dominios separados para `web` y `api` con CORS                                   |
+| D-2 | El informe y su Markdown se generan en el **backend**; el PDF, en el navegador                                                                                                                                                                                                                                                                               | El Markdown es una regla de dominio con test byte a byte (RF-39); el PDF debe generarse en el navegador (RF-40)          | Generar el Markdown en el frontend (duplicaría la lógica del informe en React)   |
+| D-3 | "Hoy" viaja en `X-Client-Date`, aceptado a ±1 día de la fecha UTC del servidor                                                                                                                                                                                                                                                                               | El PRD fija la fecha local del navegador, pero RF-7 y RF-23 se aplican en el servidor                                    | Usar la fecha del servidor (rompe RNF-4 cerca de medianoche)                     |
+| D-4 | Estado y datos de tarea se **proyectan** desde el historial de elementos (`changedFields` por elemento). **Sustituida en parte por [ADR-0003](./adr/0003-estado-de-tarea-sin-reproyeccion.md) (Aceptada, 2026-11-30):** el estado y la fecha de finalización no se reproyectan; se aplican o recalculan solo en los casos de §5.3. El resto de D-4 no cambia | RF-12 y RF-14 deciden por fecha de entrada, no por orden de guardado; proyectar evita casos borde de aplicar diferencias | Aplicar cambios incrementales sobre la tarea en cada guardado                    |
+| D-5 | Secuencia de ID en una tabla contador por usuaria, más `UNIQUE` y reintento acotado                                                                                                                                                                                                                                                                          | Cumple RF-15 (sin reutilizar ID eliminados) con un bloqueo de fila, sin `SERIALIZABLE` global                            | `MAX(number) + 1` (reutiliza el ID más alto eliminado y compite en concurrencia) |
+| D-6 | Contratos con zod en `packages/shared`                                                                                                                                                                                                                                                                                                                       | Un solo esquema valida en el backend y tipa el frontend                                                                  | `class-validator` en Nest y tipos duplicados en React                            |
+| D-7 | TanStack Query para estado de servidor, invalidando tras cada mutación                                                                                                                                                                                                                                                                                       | Resuelve carga, error y resumen en vivo (RF-4, RF-6) sin replicar reglas en el cliente                                   | Redux o un almacén global con lógica de dominio en el cliente                    |
+| D-8 | Recursos de otra usuaria responden `404`, no `403`                                                                                                                                                                                                                                                                                                           | No revela la existencia de registros ajenos (RF-3, A01)                                                                  | `403 Forbidden`                                                                  |
 
 ## 12. Riesgos técnicos
 
