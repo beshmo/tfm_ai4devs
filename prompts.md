@@ -38,11 +38,38 @@ docs/arquitectura.md
 
 ### **2.2. Descripción de componentes principales:**
 
-**Prompt 1:**
+**Prompt 1:** revisa el diseño de componentes de docs/arquitectura.md (§5, §6, §7 y §10) y la tabla de componentes del README (§2.2). Contrástalo con docs/prd/mvp.md, docs/modelo-de-datos.md, docs/api/openapi.yaml, docs/backlog y los ADR.
 
-**Prompt 2:**
+**Prompt 2:** Corrige en la documentación dos fallos del diseño de integridad del registro diario. Antes de editar, contrasta cada punto con RF-10, RF-12, RF-14, RF-23 y RF-24 de docs/prd/mvp.md. Si alguno contradice el PRD o una decisión aceptada, para y pregúntame.
 
-**Prompt 3:**
+1. Recálculo del estado de la tarea. El diseño reproyecta siempre el estado desde la entrada más reciente y puede borrar un cambio hecho en Tareas. Debe cumplir estas reglas:
+   - Al guardar o editar, el estado del elemento y la fecha de finalización solo se aplican si ninguna entrada posterior menciona la tarea (RF-12).
+   - Al eliminar una entrada o quitar un elemento, solo se recalcula si era la mención más reciente de la tarea y queda alguna otra. Si no, el estado y la fecha de finalización no cambian (RF-14).
+   - Rellenar una fecha pasada o eliminar una mención antigua nunca revierte un cambio hecho desde Tareas (RF-23).
+     Corrige docs/arquitectura.md (§5.3, §5.4 y D-4), docs/modelo-de-datos.md (§7.2) y docs/api/openapi.yaml (PATCH y DELETE de /entries/{date}). En §7.2, la comprobación debe hacerse antes de borrar las filas. Como D-4 está aprobada, redacta un borrador de ADR con el siguiente número libre y la plantilla de docs/templates, en estado Propuesta, y no des la decisión por aceptada.
+
+2. Marcas changedFields. Asigna a un único componente de dominio el cálculo de las marcas y separa dos operaciones:
+   - Fusión (PUT): concatena notas, y cada marca es «anterior O nueva».
+   - Reemplazo (PATCH): sustituye notas; un elemento conservado mantiene sus marcas y suma las nuevas; un elemento quitado pierde las suyas.
+     Las marcas se calculan con el valor que tenía la tarea antes de aplicar el elemento. Actualiza docs/arquitectura.md (§5.1, §5.3, §5.4 y §10), docs/modelo-de-datos.md si hace falta y el ticket 2 del README (§6), incluido su plan de tests.
+
+Antes de editar, pregúntame y no decidas por mí:
+a) Si corrijo solo la nota de la entrada más reciente de una tarea que después cambié desde Tareas, ¿el estado guardado en esa entrada pisa el de la tarea?
+b) ¿Cambiar solo el orden de las competencias cuenta como «cambiado» (RF-12, DM-6)?
+
+Añade a docs/arquitectura.md, en la estrategia de pruebas o junto a las reglas, una tabla de casos de test para TDD con datos concretos: estado inicial, acción y resultado esperado. Incluye al menos: eliminar una mención antigua tras completar desde Tareas; rellenar una fecha pasada tras completar desde Tareas; eliminar la mención más reciente; eliminar la única mención; fusionar conservando una marca previa; editar conservando un elemento; quitar un elemento con marcas.
+
+Haz solo estos cambios. No edites docs/prd, prompts.md ni otros hallazgos pendientes, y no hagas commit. Al terminar, busca contradicciones con el resto de documentos, resume los cambios por punto y di qué has verificado y qué no.
+
+Por qué está así:
+
+- Preguntas a) y b): RF-12 dice que el estado elegido se aplica si no hay menciones posteriores. Leído al pie de la letra, en a) corregir una errata de la nota puede revertir un cambio hecho en Tareas. En b) el PRD no dice si el orden importa.
+- ADR en «Propuesta»: la arquitectura exige un ADR propio para cambiar D-4, y tú decides si se acepta.
+- Tabla de casos: deja listos los tests antes de escribir código, como pide la norma de TDD.
+
+Los bloqueos al borrar (hallazgo 7) también tocan md §7.2, pero los he dejado fuera para que este cambio sea revisable por separado.
+
+**Prompt 3:** Acepto el ADR-0003, márcalo como Aceptada, lleva al PRD las respuestas a) y b) y alinea los documentos listados.
 
 ### **2.3. Descripción de alto nivel del proyecto y estructura de ficheros**
 
