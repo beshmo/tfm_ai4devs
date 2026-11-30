@@ -121,7 +121,7 @@ Los bloqueos al borrar (hallazgo 7) también tocan md §7.2, pero los he dejado 
 
 **Prompt 2:** ! pnpm dlx --package=@redocly/cli redocly lint docs/api/openapi.yaml
 
-**Prompt 3:**
+**Prompt 3:** Revisa la especificación de la API de docs/api/openapi.yaml y la del README (§4). Contrástalas entre sí y con docs/prd/mvp.md, docs/arquitectura.md (§5, §6, §7, §9 y §11), docs/modelo-de-datos.md, docs/modelo/interfaz.md, docs/modelo/informe.md, docs/adr, las historias y tickets de docs/backlog y los del README (§6). Solo informa: no edites nada ni hagas commit.
 
 ---
 
@@ -139,7 +139,7 @@ Los bloqueos al borrar (hallazgo 7) también tocan md §7.2, pero los he dejado 
 
 **Prompt 1:** /backlog crea los tickets de trabajo (backend, frontend, BD)
 
-**Prompt 2:** documento en el README el apartado: 6. Tickets de Trabajo. Documenta 3 de los tickets de trabajo principales del desarrollo, uno de backend, uno de frontend, y uno de bases de datos. Da todo el detalle requerido para desarrollar la tarea de inicio a fin teniendo en cuenta las buenas prácticas al respecto.
+**Prompt 2:** Revisa los tickets de trabajo de docs/backlog (E1-1, E5-1, E4-1, E2-1 y E3-1) y los tres del README (§6). Contrástalos entre sí y con los criterios de aceptación de sus historias, docs/backlog/backlog-mvp.md (Definition of Done común, bloqueos y orden), docs/prd/mvp.md, docs/arquitectura.md, docs/modelo-de-datos.md, docs/api/openapi.yaml, docs/modelo/interfaz.md, docs/adr y docs/base-standards.md. Comprueba que cada criterio esté cubierto por algún ticket, que cada ticket quepa en una sesión y tenga un DoD verificable, y que las dependencias sean coherentes. En los del README, comprueba además que el detalle baste para desarrollarlos de inicio a fin. Da los hallazgos por gravedad, con archivo y línea, evidencia y corrección propuesta; separa los que necesiten una decisión mía. Solo informa: no edites nada ni hagas commit.
 
 **Prompt 3:**
 
@@ -147,7 +147,7 @@ Los bloqueos al borrar (hallazgo 7) también tocan md §7.2, pero los he dejado 
 
 ### 7. Pull Requests
 
-**Prompt 1:**
+**Prompt 1:** Crea la pull request de la especificación de la API (rama chore/api-specification) hacia main. Antes de abrirla, pasa Prettier y redocly lint a docs/api/openapi.yaml, y comprueba que todas las $ref resuelven y que los ejemplos validan contra sus esquemas. Corrige los avisos del lint en un commit aparte; si dejas alguno, dilo y explica por qué.
 
 **Prompt 2:**
 
