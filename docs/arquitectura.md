@@ -15,7 +15,7 @@ El Diario de trabajo es una aplicación web de **una sola usuaria** con tres pie
 2. **`api`** — API REST en NestJS organizada en **Clean Architecture** (dominio → aplicación → infraestructura/interfaz). Toda la lógica de las reglas del PRD (fusión, protección por fecha, recálculo, ID atómico, informe determinista) vive en el dominio y en los casos de uso, sin depender de Nest ni de Prisma.
 3. **`postgres`** — PostgreSQL, que guarda tanto los datos del diario como las sesiones (`connect-pg-simple`).
 
-Además hay un paquete compartido **`packages/shared`** con los contratos (esquemas y tipos de los DTO) y las utilidades de fechas de calendario que usan los dos lados.
+Además hay un paquete compartido **`packages/shared`**, que usan los dos lados, con dos submódulos: **`kernel`**, TypeScript puro (`CalendarDate`, `Period` y sus utilidades, `TaskStatus`), y **`contracts`**, los esquemas zod y tipos de los DTO.
 
 Los principios que guían el diseño, por orden de importancia:
 
@@ -114,7 +114,10 @@ Que nginx sirva la SPA y haga de _proxy_ de `/api` da **un único origen**: la c
 │       │   └── api/              # cliente HTTP y hooks de TanStack Query
 │       └── nginx.conf
 ├── packages/
-│   └── shared/                   # esquemas zod de los DTO, tipos, CalendarDate y utilidades de periodo
+│   └── shared/
+│       └── src/
+│           ├── kernel/           # puro: CalendarDate, Period, computePeriod, TaskStatus
+│           └── contracts/        # esquemas zod de los DTO y tipos inferidos
 ├── e2e/                          # Playwright (flujo principal y RNF de interfaz)
 ├── deploy/
 │   ├── compose/                  # docker-compose.yml (local y revisor)
@@ -122,7 +125,16 @@ Que nginx sirva la SPA y haga de _proxy_ de `/api` da **un único origen**: la c
 └── .github/workflows/            # CI: lint, tests, audit, build y push de imágenes
 ```
 
-Una regla de ESLint de límites de importación (p. ej. `eslint-plugin-boundaries` o `no-restricted-imports`) impide que `domain/` y `application/` importen `@nestjs/*`, `@prisma/client` o cualquier carpeta exterior, como pide ADR-0002.
+Una regla de ESLint de límites de importación (p. ej. `eslint-plugin-boundaries` o `no-restricted-imports`) fija qué se puede importar. Refuerza lo que exige ADR-0002 (nada de `@nestjs/*` ni `@prisma/client` en dominio y aplicación) y añade los límites de `packages/shared`:
+
+- `apps/api/src/domain/`: solo su propio código y `packages/shared/kernel`.
+- `apps/api/src/application/`: su propio código, `domain/` y `packages/shared/kernel`.
+- `apps/api/src/infrastructure/`: puede importar `packages/shared/kernel`, pero no `contracts`.
+- `apps/api/src/interface/`: puede importar `kernel` y `contracts`; es la única capa de `api` que conoce los DTO.
+- `packages/shared/src/kernel/`: solo su propio código; ninguna dependencia externa (ni zod ni frameworks) y nada de `contracts/`.
+- `packages/shared/src/contracts/`: puede importar `kernel/`, nunca al revés.
+
+En consecuencia, `domain/` y `application/` no pueden importar `@nestjs/*`, `@prisma/client`, `zod`, `packages/shared/contracts` ni las capas exteriores. `kernel` y `contracts` se publican como puntos de entrada separados (`exports` de `package.json`), sin un índice raíz que los reexporte juntos.
 
 ---
 
@@ -144,7 +156,7 @@ flowchart TB
     end
 
     subgraph domain["domain (TS puro)"]
-        ent["Entidades y VO<br/>Entry · EntryItem · Task · Objective · Skill<br/>CalendarDate · TaskCode · TaskStatus · Period"]
+        ent["Entidades y VO<br/>Entry · EntryItem · Task · Objective · Skill<br/>TaskCode"]
         rules["Servicios de dominio<br/>EntryMerger · TaskStateProjector<br/>SkillNormalizer · ReportBuilder · MarkdownRenderer"]
         ports["Puertos<br/>EntryRepository · TaskRepository · ObjectiveRepository<br/>SkillRepository · TaskCodeSequence · UnitOfWork<br/>PasswordHasher · UserRepository"]
     end
@@ -153,6 +165,11 @@ flowchart TB
         prisma["Prisma*Repository<br/>PrismaUnitOfWork · PrismaTaskCodeSequence"]
         sess["express-session + connect-pg-simple"]
         hash["Argon2PasswordHasher"]
+    end
+
+    subgraph sharedpkg["packages/shared"]
+        contracts["contracts<br/>esquemas zod · tipos de los DTO"]
+        kernel["kernel (TS puro)<br/>CalendarDate · Period · TaskStatus"]
     end
 
     ctrl --> uc
@@ -165,12 +182,18 @@ flowchart TB
     hash -. implementa .-> ports
     prisma --> db[("PostgreSQL")]
     sess --> db
+    interface -. importa .-> contracts
+    contracts -. importa .-> kernel
+    interface -. importa .-> kernel
+    application -. importa .-> kernel
+    domain -. importa .-> kernel
+    infrastructure -. importa .-> kernel
 ```
 
-- **domain**: entidades, _value objects_, servicios de dominio y puertos. No conoce HTTP, SQL ni Nest.
-- **application**: un caso de uso por operación del producto. Recibe siempre un `userId` y, cuando la regla depende de "hoy", una `CalendarDate` explícita. Abre la transacción a través del puerto `UnitOfWork`.
+- **domain**: entidades, _value objects_, servicios de dominio y puertos. No conoce HTTP, SQL ni Nest. Su única dependencia fuera de la capa es `packages/shared/kernel`.
+- **application**: un caso de uso por operación del producto. Recibe siempre un `userId` y, cuando la regla depende de "hoy", una `CalendarDate` explícita. Abre la transacción a través del puerto `UnitOfWork`. Define sus propios tipos de entrada y salida (p. ej. `SaveDailyEntryCommand`, `PeriodReport`); no conoce los DTO.
 - **infrastructure**: adaptadores de Prisma que implementan los puertos; es la única capa que conoce el esquema de base de datos.
-- **interface**: controladores finos que validan la entrada, extraen `userId` de la sesión, llaman al caso de uso y traducen el resultado o el error de dominio a HTTP.
+- **interface**: controladores finos que validan la entrada, extraen `userId` de la sesión, convierten el DTO al tipo de entrada del caso de uso, lo llaman y traducen el resultado (a DTO) o el error de dominio a HTTP.
 - **Cableado**: cada módulo Nest declara `{ provide: TASK_REPOSITORY, useClass: PrismaTaskRepository }` y construye los casos de uso con `useFactory`, de modo que los casos de uso no llevan decoradores de Nest.
 
 ### 5.2 Módulos
@@ -188,7 +211,7 @@ flowchart TB
 
 ### 5.3 Componentes clave del dominio
 
-**`CalendarDate`** — _value object_ inmutable sobre una cadena `AAAA-MM-DD`, con comparación, `addMonths` con recorte al último día del mes (RF-32) y validación. Nunca se construye a partir de un `Date` con hora. Vive en `packages/shared` porque el frontend lo usa para calcular el periodo y "hoy".
+**`CalendarDate`** — _value object_ inmutable sobre una cadena `AAAA-MM-DD`, con comparación, `addMonths` con recorte al último día del mes (RF-32) y validación. Nunca se construye a partir de un `Date` con hora. Se define solo en `packages/shared/kernel`, porque el frontend lo usa para calcular el periodo y "hoy"; el dominio lo importa de ahí, igual que `Period` y `TaskStatus`.
 
 **`TaskCode` y `TaskCodeSequence`** (RF-15) — `TaskCode` formatea `T-001`, `T-002`… (con tres cifras mínimo, sin límite superior). El puerto `TaskCodeSequence.next(userId)` devuelve el siguiente número. Su adaptador mantiene una fila por usuaria en `task_code_sequence(user_id, last_number)` y la incrementa dentro de la misma transacción que crea la tarea:
 
@@ -231,8 +254,8 @@ sequenceDiagram
 
     U->>W: Guardar entrada (fecha, elementos)
     W->>C: PUT /api/entries/2026-03-10<br/>cookie + X-Client-Date: 2026-11-23
-    C->>C: SessionGuard → userId<br/>ZodValidationPipe → DTO
-    C->>S: execute(userId, today, dto)
+    C->>C: SessionGuard → userId<br/>ZodValidationPipe → DTO → SaveDailyEntryCommand
+    C->>S: execute(userId, today, command)
     S->>S: date ≤ today, sin tareas repetidas (RF-7, RF-11)
     S->>UoW: run(tx => …)
     UoW->>DB: BEGIN
@@ -269,7 +292,8 @@ sequenceDiagram
     G->>R: entradas del rango, tareas trabajadas o completadas en el rango, objetivos
     G->>B: build(period, datos) → ReportModel → Markdown
     B-->>G: { summary, achievements, strengths, byObjective, markdown }
-    G-->>C: ReportDto
+    G-->>C: PeriodReport
+    C->>C: PeriodReport → ReportDto
     C-->>W: 200 JSON
     W->>W: pintar secciones, vista previa, copiar/descargar .md, PDF (S1)
 ```
@@ -399,7 +423,7 @@ flowchart TB
 | `EntryHistory`                  | Agrupación por mes, enlace del ID a Tareas (`/tasks?open=T-003`), editar y eliminar                                                               | RF-16…RF-19             |
 | `TaskList` / `TaskDetail`       | Lista en el orden del servidor, un solo desplegado (estado en la URL), línea de tiempo con indicador solo en los cambios de estado                | RF-20…RF-25             |
 | `ObjectiveList`                 | Tarjetas con contadores, archivados en su sección, bloqueo de eliminación con propuesta de archivar                                               | RF-27…RF-31             |
-| `PeriodSelector`                | Las cuatro opciones; usa `CalendarDate` de `packages/shared`; mensajes propios si faltan fechas                                                   | RF-32                   |
+| `PeriodSelector`                | Las cuatro opciones; usa `CalendarDate` y `computePeriod` de `packages/shared/kernel`; mensajes propios si faltan fechas                          | RF-32                   |
 | `MarkdownPreview` y exportación | Muestra el Markdown **tal cual lo devuelve la API**; copiar con alternativa de selección; descarga con nombre `informe-diario-<desde>_<hasta>.md` | RF-37, RF-38, RF-39     |
 | `DownloadPdf` (S1)              | Genera el PDF A4 en el navegador a partir del `ReportModel` (no del Markdown), con numeración de páginas, cargado de forma diferida               | RF-40                   |
 
@@ -414,14 +438,19 @@ flowchart TB
 
 ## 7. Paquete compartido (`packages/shared`)
 
-| Contenido                       | Para qué                                                                                                             |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Esquemas zod de los DTO         | Mismo contrato en los dos lados: el backend valida con un `ZodValidationPipe`; el frontend tipa y valida formularios |
-| Tipos inferidos (`z.infer`)     | Tipado extremo a extremo sin duplicar interfaces                                                                     |
-| `CalendarDate`, `computePeriod` | Aritmética de fechas sin hora; misma implementación para el periodo en el cliente y la validación en el servidor     |
-| Enumeraciones (`TaskStatus`)    | Valores estables (`IN_PROGRESS`, `PAUSED`, `COMPLETED`); las etiquetas en español son de la interfaz                 |
+| Submódulo   | Contenido                   | Para qué                                                                                                             | Quién lo importa                                    |
+| ----------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `kernel`    | `CalendarDate`              | Fecha de calendario sin hora                                                                                         | `web`, `contracts` y las cuatro capas de `api`      |
+| `kernel`    | `Period`, `computePeriod`   | Aritmética de periodos; el cliente calcula el periodo y el servidor valida `from`/`to` con la misma implementación   | `web`, `contracts` y las capas de `api` que lo usen |
+| `kernel`    | `TaskStatus`                | Valores estables (`IN_PROGRESS`, `PAUSED`, `COMPLETED`); las etiquetas en español son de la interfaz                 | `web`, `contracts` y las capas de `api` que lo usen |
+| `contracts` | Esquemas zod de los DTO     | Mismo contrato en los dos lados: el backend valida con un `ZodValidationPipe`; el frontend tipa y valida formularios | `web` e `interface` de `api`                        |
+| `contracts` | Tipos inferidos (`z.infer`) | Tipado extremo a extremo sin duplicar interfaces                                                                     | `web` e `interface` de `api`                        |
 
-No contiene reglas de negocio de escritura: esas viven solo en el dominio del backend.
+`kernel` es TypeScript puro: sin zod, sin DTO y sin dependencias de framework. Es la única parte de `packages/shared` que pueden importar `domain/` y `application/` (§4).
+
+**Cada tipo se define una sola vez.** `CalendarDate`, `Period` y `TaskStatus` se declaran solo en `kernel`; el dominio no tiene copias y `contracts` construye sus esquemas zod a partir de ellos. El enum de Prisma ([modelo-de-datos.md](./modelo-de-datos.md) §3.1) y el esquema de [openapi.yaml](./api/openapi.yaml) son las representaciones de `TaskStatus` en la base y en el contrato HTTP.
+
+El paquete no contiene reglas de negocio de escritura: esas viven solo en el dominio del backend.
 
 ---
 
@@ -523,7 +552,7 @@ Todo se escribe siguiendo TDD (`docs/base-standards.md`): primero el test con el
 | RF-33…RF-39               | `ReportBuilder`, `MarkdownRenderer`                | Secciones del informe, exportación        | —                                                            |
 | RF-40 (S1)                | — (usa el `ReportModel`)                           | `DownloadPdf`                             | —                                                            |
 | RNF-2, RNF-3              | Informe en memoria, índices por usuaria y fecha    | Caché de TanStack Query                   | Índices                                                      |
-| RNF-4                     | `CalendarDate`, `X-Client-Date`                    | `CalendarDate` en `shared`                | Columnas `date`                                              |
+| RNF-4                     | `CalendarDate`, `X-Client-Date`                    | `CalendarDate` en `shared/kernel`         | Columnas `date`                                              |
 | RNF-5, RNF-6              | `UnitOfWork` (una transacción por caso de uso)     | El formulario conserva lo escrito         | Restricciones                                                |
 | RNF-7, RNF-12             | Secretos por entorno, _seed_ ficticio idempotente  | —                                         | —                                                            |
 

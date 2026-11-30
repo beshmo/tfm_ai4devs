@@ -506,7 +506,9 @@ Las migraciones se versionan en `apps/api/prisma/migrations/` y se aplican con `
 
 ## 6. Correspondencia con el dominio
 
-| Dominio (`apps/api/src/domain`)           | Persistencia                                                                     |
+Los tipos de dominio se definen en `apps/api/src/domain`, salvo `CalendarDate` y `TaskStatus`, que se definen en `packages/shared/kernel` y el dominio importa (arquitectura §7).
+
+| Dominio                                   | Persistencia                                                                     |
 | ----------------------------------------- | -------------------------------------------------------------------------------- |
 | `User`                                    | `app_user`                                                                       |
 | `Entry` (identificada por `CalendarDate`) | `entry` + sus `entry_item`, ordenados por `position`                             |

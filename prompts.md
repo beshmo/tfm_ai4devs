@@ -30,9 +30,11 @@
 **Prompt 1:** diseña la arquitectura, componentes, diagrama, etc. de la aplicación descrita en docs/prd/mvp.md Escribe la arquitectura, y los componentes principales de la aplicación, dentro del fichero
 docs/arquitectura.md
 
-**Prompt 2:**
+**Prompt 2:** revisa los diagramas de arquitectura de docs/arquitectura.md y el del README (§2.1). Contrástalos entre sí, con el texto de ambos documentos, con docs/adr/0001 y 0002, con docs/modelo-de-datos.md y con docs/api/openapi.yaml.
 
-**Prompt 3:**
+**Prompt 3:** corrige los diagramas de arquitectura de docs/arquitectura.md y del README (§2.1), y el texto relacionado, con estos criterios:
+
+- packages/shared: dominio y aplicación solo pueden importar un submódulo puro (CalendarDate, Period, TaskStatus), sin zod, DTO ni dependencias de framework. Dibuja esa dependencia, ajusta la regla de límites de importación y define cada tipo en un único sitio.
 
 ### **2.2. Descripción de componentes principales:**
 

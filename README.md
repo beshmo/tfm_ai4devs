@@ -98,19 +98,28 @@ flowchart TB
         infra -. implementa puertos .-> dom
     end
 
-    shared["packages/shared<br/>esquemas zod · tipos · CalendarDate"]
+    subgraph sharedpkg["packages/shared"]
+        contracts["contracts<br/>esquemas zod · tipos de los DTO"]
+        kernel["kernel (TS puro)<br/>CalendarDate · Period · TaskStatus"]
+    end
     db[("PostgreSQL<br/>datos del diario + sesiones")]
 
     user -- HTTPS --> spa
     spa -- "fetch /api · cookie de sesión" --> iface
     infra -- "Prisma · transacciones" --> db
-    shared -.- spa
-    shared -.- iface
+    spa -. importa .-> contracts
+    iface -. importa .-> contracts
+    contracts -. importa .-> kernel
+    spa -. importa .-> kernel
+    iface -. importa .-> kernel
+    app -. importa .-> kernel
+    dom -. importa .-> kernel
+    infra -. importa .-> kernel
 ```
 
 En local se levanta con `docker compose`; en la nube, en Kubernetes (DOKS) con `Deployment` para `web` y `api`, `StatefulSet` + `PersistentVolumeClaim` para PostgreSQL e `Ingress` con TLS. GitHub Actions construye y publica las imágenes; el despliegue al clúster es manual.
 
-**Patrón.** El backend sigue **Clean Architecture** (dominio → aplicación → infraestructura/interfaz), con las dependencias siempre hacia dentro: el dominio y los casos de uso son TypeScript puro y no importan `@nestjs/*` ni `@prisma/client`. La inyección de dependencias de NestJS conecta los puertos del dominio con sus adaptadores de Prisma. En el frontend no se replica la separación formal, pero la lógica que no es de interfaz vive en funciones y hooks puros.
+**Patrón.** El backend sigue **Clean Architecture** (dominio → aplicación → infraestructura/interfaz), con las dependencias siempre hacia dentro: el dominio y los casos de uso son TypeScript puro y no importan `@nestjs/*` ni `@prisma/client`. Del paquete compartido solo pueden importar `kernel` (`CalendarDate`, `Period`, `TaskStatus`; TypeScript puro), nunca `contracts` (zod y DTO). La inyección de dependencias de NestJS conecta los puertos del dominio con sus adaptadores de Prisma. En el frontend no se replica la separación formal, pero la lógica que no es de interfaz vive en funciones y hooks puros.
 
 **Por qué esta arquitectura.** El producto es pequeño (una usuaria, unos cientos de entradas al año) pero tiene reglas de integridad estrictas con test propio en el PRD: fusión de entradas en la misma fecha, protección por fecha al rellenar días pasados, recálculo de estados al eliminar, IDs de tarea secuenciales sin duplicados con peticiones simultáneas y un informe exportado idéntico byte a byte. La arquitectura se elige para que esas reglas vivan en un único sitio, se prueben sin infraestructura y se cumplan "por cualquier camino".
 
@@ -120,7 +129,7 @@ En local se levanta con `docker compose`; en la nube, en Kubernetes (DOKS) con `
 - **Integridad garantizada en el servidor:** cada caso de uso es una transacción; las reglas se refuerzan con restricciones de PostgreSQL (`UNIQUE`, `CHECK`, `ON DELETE RESTRICT`). El frontend nunca replica reglas: invalida y vuelve a leer.
 - **Informe determinista:** el informe y su Markdown se generan con funciones puras del dominio, con orden total y sin depender del reloj.
 - **Seguridad sencilla:** mismo origen, cookie `HttpOnly` + `SameSite=Strict`, sin CORS; el `userId` sale solo de la sesión y es parámetro obligatorio de cada repositorio (aislamiento entre usuarias).
-- **Contratos compartidos:** un mismo esquema zod valida en el backend y tipa el frontend.
+- **Contratos compartidos:** un mismo esquema zod (`contracts`) valida en el backend y tipa el frontend; los tipos básicos (`kernel`) se definen una sola vez.
 - **Despliegue reproducible:** las mismas imágenes en `docker compose` (revisor externo) y en Kubernetes.
 
 **Sacrificios y déficits:**
@@ -136,19 +145,19 @@ Detalle completo (diagramas de contexto, capas, secuencia, datos, despliegue y C
 
 ### **2.2. Descripción de componentes principales:**
 
-| Componente                                 | Tecnología                                                   | Responsabilidad                                                                                                                                                                                                          |
-| ------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Frontend (`apps/web`)**                  | React + Vite, TanStack Query, TypeScript; servido por nginx  | Las cuatro pestañas (Diario, Tareas, Objetivos, Informe), cabecera con resumen en vivo, mensajes y confirmaciones en la página, tema claro/oscuro y diseño adaptado a pantallas estrechas. Genera el PDF en el navegador |
-| **API REST (`apps/api`)**                  | NestJS sobre Node.js, TypeScript                             | Expone `/api` (entradas, tareas, objetivos, competencias, resumen, informe, autenticación) y traduce HTTP a casos de uso                                                                                                 |
-| ↳ Capa de dominio                          | TypeScript puro                                              | Entidades (`Entry`, `Task`, `Objective`…), `CalendarDate` y las reglas: `EntryMerger` (fusión), `TaskStateProjector` (protección por fecha y recálculo), `SkillNormalizer`, `ReportBuilder` y `MarkdownRenderer`         |
-| ↳ Capa de aplicación                       | TypeScript puro                                              | Un caso de uso por operación (`SaveDailyEntry`, `DeleteEntry`, `UpdateTask`, `GeneratePeriodReport`…), cada uno en una transacción a través del puerto `UnitOfWork`                                                      |
-| ↳ Capa de infraestructura                  | Prisma, `express-session` + `connect-pg-simple`, Argon2      | Repositorios sobre PostgreSQL, secuencia atómica de ID de tarea por usuaria, almacén de sesiones y hash de contraseñas                                                                                                   |
-| ↳ Capa de interfaz                         | Controllers, guards y pipes de NestJS, `@nestjs/throttler`   | `SessionGuard` (`401` sin sesión, caducidad a los 30 min), validación con zod, límite de intentos de login y traducción de errores de dominio a HTTP                                                                     |
-| **Paquete compartido (`packages/shared`)** | TypeScript, zod                                              | Esquemas y tipos de los DTO, enumeraciones y utilidades de fechas de calendario (`CalendarDate`, cálculo del periodo) usados por los dos lados                                                                           |
-| **Base de datos**                          | PostgreSQL                                                   | Datos del diario y sesiones; restricciones de unicidad, `CHECK` y `RESTRICT` como red de seguridad de las reglas; _seed_ idempotente con dos usuarias de prueba                                                          |
-| **Contenedores y orquestación**            | Docker, `docker compose`, Kubernetes (DOKS), ingress-nginx   | Entorno local reproducible para el revisor y despliegue en la nube (`Deployment`, `StatefulSet` + `PVC`, `Ingress`, `Job` de migraciones y _seed_)                                                                       |
-| **CI**                                     | GitHub Actions, GHCR                                         | Lint, tests (Jest, Vitest, Playwright), `pnpm audit`, construcción y publicación de las imágenes de `api` y `web`                                                                                                        |
-| **Tests**                                  | Jest + supertest, Vitest + React Testing Library, Playwright | Unitarios de dominio, integración contra PostgreSQL real, contrato HTTP, componentes y E2E del flujo principal                                                                                                           |
+| Componente                                 | Tecnología                                                   | Responsabilidad                                                                                                                                                                                                                   |
+| ------------------------------------------ | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Frontend (`apps/web`)**                  | React + Vite, TanStack Query, TypeScript; servido por nginx  | Las cuatro pestañas (Diario, Tareas, Objetivos, Informe), cabecera con resumen en vivo, mensajes y confirmaciones en la página, tema claro/oscuro y diseño adaptado a pantallas estrechas. Genera el PDF en el navegador          |
+| **API REST (`apps/api`)**                  | NestJS sobre Node.js, TypeScript                             | Expone `/api` (entradas, tareas, objetivos, competencias, resumen, informe, autenticación) y traduce HTTP a casos de uso                                                                                                          |
+| ↳ Capa de dominio                          | TypeScript puro                                              | Entidades (`Entry`, `Task`, `Objective`…) y las reglas: `EntryMerger` (fusión), `TaskStateProjector` (protección por fecha y recálculo), `SkillNormalizer`, `ReportBuilder` y `MarkdownRenderer`                                  |
+| ↳ Capa de aplicación                       | TypeScript puro                                              | Un caso de uso por operación (`SaveDailyEntry`, `DeleteEntry`, `UpdateTask`, `GeneratePeriodReport`…), cada uno en una transacción a través del puerto `UnitOfWork`                                                               |
+| ↳ Capa de infraestructura                  | Prisma, `express-session` + `connect-pg-simple`, Argon2      | Repositorios sobre PostgreSQL, secuencia atómica de ID de tarea por usuaria, almacén de sesiones y hash de contraseñas                                                                                                            |
+| ↳ Capa de interfaz                         | Controllers, guards y pipes de NestJS, `@nestjs/throttler`   | `SessionGuard` (`401` sin sesión, caducidad a los 30 min), validación con zod, límite de intentos de login y traducción de errores de dominio a HTTP                                                                              |
+| **Paquete compartido (`packages/shared`)** | TypeScript, zod                                              | `kernel`: TypeScript puro con `CalendarDate`, `Period`, el cálculo del periodo y `TaskStatus`, usado por los dos lados y por el dominio. `contracts`: esquemas zod y tipos de los DTO, que el dominio y la aplicación no importan |
+| **Base de datos**                          | PostgreSQL                                                   | Datos del diario y sesiones; restricciones de unicidad, `CHECK` y `RESTRICT` como red de seguridad de las reglas; _seed_ idempotente con dos usuarias de prueba                                                                   |
+| **Contenedores y orquestación**            | Docker, `docker compose`, Kubernetes (DOKS), ingress-nginx   | Entorno local reproducible para el revisor y despliegue en la nube (`Deployment`, `StatefulSet` + `PVC`, `Ingress`, `Job` de migraciones y _seed_)                                                                                |
+| **CI**                                     | GitHub Actions, GHCR                                         | Lint, tests (Jest, Vitest, Playwright), `pnpm audit`, construcción y publicación de las imágenes de `api` y `web`                                                                                                                 |
+| **Tests**                                  | Jest + supertest, Vitest + React Testing Library, Playwright | Unitarios de dominio, integración contra PostgreSQL real, contrato HTTP, componentes y E2E del flujo principal                                                                                                                    |
 
 ### **2.3. Descripción de alto nivel del proyecto y estructura de ficheros**
 
@@ -657,8 +666,8 @@ _Contrato_ ([`openapi.yaml`](docs/api/openapi.yaml), `saveDailyEntry`):
 _Diseño técnico_ ([arquitectura](docs/arquitectura.md) §5.1–§5.4 y §5.6; [modelo de datos](docs/modelo-de-datos.md) §7.1):
 
 - **Capas.**
-  - **Interfaz:** `EntriesController` es fino. Toma `userId` solo de la sesión, recibe `today` como `CalendarDate` del interceptor y el DTO validado, llama a `SaveDailyEntry.execute(userId, today, date, dto)` y devuelve el resultado. `DomainErrorFilter` traduce los errores de dominio a la tabla anterior.
-  - **Aplicación:** `SaveDailyEntry` es TypeScript puro, sin decoradores, construido con `useFactory`. Depende de los puertos `EntryRepository`, `TaskRepository`, `ObjectiveRepository`, `SkillRepository`, `TaskCodeSequence` y `UnitOfWork`.
+  - **Interfaz:** `EntriesController` es fino. Toma `userId` solo de la sesión, recibe `today` como `CalendarDate` del interceptor y el DTO validado, lo convierte en `SaveDailyEntryCommand`, llama a `SaveDailyEntry.execute(userId, today, date, command)` y devuelve el resultado como DTO. `DomainErrorFilter` traduce los errores de dominio a la tabla anterior.
+  - **Aplicación:** `SaveDailyEntry` es TypeScript puro, sin decoradores, construido con `useFactory`. Define `SaveDailyEntryCommand` y no importa los DTO. Depende de los puertos `EntryRepository`, `TaskRepository`, `ObjectiveRepository`, `SkillRepository`, `TaskCodeSequence` y `UnitOfWork`.
   - **Infraestructura:** adaptadores Prisma de E2-1.3.
 - **Antes de la transacción:** se rechaza `date > today` y cualquier tarea repetida en el formulario.
 - **Dentro de `UnitOfWork.run`** (una transacción `READ COMMITTED`), en este orden:
