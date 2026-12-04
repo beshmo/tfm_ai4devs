@@ -45,7 +45,7 @@ Estructura de la página principal, pestañas y flujos típicos de uso. La inter
 - Cada entrada muestra una **columna de fecha** (día, mes, día de la semana) y sus elementos.
 - Cada elemento muestra: etiqueta con el ID, título de la tarea, estrella de logro, indicador de estado, la nota y una línea con el objetivo y las competencias.
 - **Pulsar la etiqueta del ID** abre la pestaña Tareas con esa tarea desplegada.
-- **Editar** carga la entrada en el editor; **Eliminar** pide confirmación y borra solo la entrada (las tareas se conservan). Eliminar una entrada, o quitar un elemento al editarla, recalcula el estado y la fecha de finalización de cada tarea afectada a partir de la entrada restante más reciente que la mencione; si no queda ninguna, la tarea conserva su estado y su fecha de finalización anteriores.
+- **Editar** carga la entrada en el editor; **Eliminar** pide confirmación y borra solo la entrada (las tareas se conservan). Eliminar una entrada, o quitar un elemento al editarla, recalcula el estado y la fecha de finalización de cada tarea afectada a partir de la entrada restante más reciente que la mencione, solo si lo eliminado era su mención más reciente; si no lo era, o si no queda ninguna, la tarea conserva su estado y su fecha de finalización anteriores.
 - El estado vacío explica cómo escribir la primera entrada.
 
 ## Pestaña "Tareas"

@@ -1,7 +1,7 @@
 # Modelo de datos del Diario de trabajo (MVP)
 
 > **Estado:** Aceptada · **Fecha:** 2026-11-23
-> **Base:** [modelo de dominio](./modelo/dominio.md), [arquitectura](./arquitectura.md) (en especial §5.3 y §5.9 y las decisiones D-4 y D-5), [PRD del MVP](./prd/mvp.md) y [ADR-0001 — Stack tecnológico](./adr/0001-stack-tecnologico.md).
+> **Base:** [modelo de dominio](./modelo/dominio.md), [arquitectura](./arquitectura.md) (en especial §5.3 y §5.9 y las decisiones D-4 y D-5), [PRD del MVP](./prd/mvp.md), [ADR-0001 — Stack tecnológico](./adr/0001-stack-tecnologico.md) y [ADR-0004 — Clave foránea compuesta entre la tarea y su objetivo](./adr/0004-foranea-compuesta-objetivo.md).
 > **Qué hay aquí:** el esquema físico en PostgreSQL (tablas, columnas, tipos, claves, restricciones e índices), el `schema.prisma` que lo genera, el SQL que Prisma no sabe expresar, la correspondencia con el dominio y las consultas que sostienen las reglas del PRD.
 > **Qué no hay aquí:** la especificación de la API (cuerpos y errores por endpoint), que está en [api/openapi.yaml](./api/openapi.yaml), ni el contenido del _seed_.
 
@@ -25,7 +25,7 @@ PostgreSQL es la única base de datos y Prisma la única vía de acceso desde la
 
 Principios que se aplican en todo el esquema:
 
-- **Aislamiento por usuaria (RF-3, OWASP A01).** Todas las tablas del diario llevan `user_id`. Las tablas de relación (`entry_item`, `task_skill`) usan **claves foráneas compuestas** `(x_id, user_id)`, de modo que la base rechaza enlazar una entrada de una usuaria con una tarea de otra, aunque fallara el código.
+- **Aislamiento por usuaria (RF-3, OWASP A01).** Todas las tablas del diario llevan `user_id`. Las tablas de relación (`entry_item`, `task_skill`) y la relación de `task` con `objective` usan **claves foráneas compuestas** `(x_id, user_id)`, de modo que la base rechaza enlazar registros de dos usuarias (una entrada con una tarea ajena, una tarea con un objetivo ajeno), aunque fallara el código.
 - **Fechas de calendario como `date` (RNF-4).** `entry.entry_date` y `task.completed_on` son `date`, sin hora ni zona. Las marcas técnicas (`created_at`, `updated_at`, `archived_at`) son `timestamptz` y nunca se usan en reglas de negocio ni en el informe.
 - **Claves sustitutas UUID.** Cada tabla tiene `id uuid` como clave primaria. Los identificadores visibles son otros: la fecha para la entrada (`/entries/2026-03-10`) y el código `T-003` para la tarea (`/tasks/T-003`). Solo el objetivo expone su UUID (`/objectives/{id}`), porque no tiene identificador visible propio.
 - **Lo derivable no se guarda.** La fecha de la última actividad, el número de entradas de una tarea, los contadores de objetivo, el resumen de la cabecera y el informe se calculan en cada consulta; a la escala de RNF-3 (300 entradas, 600 tareas) el coste es despreciable y se evita una segunda fuente de verdad.
@@ -75,7 +75,7 @@ erDiagram
         varchar(200) title "NOT NULL · CHECK no vacío"
         task_status status "NOT NULL · DEFAULT IN_PROGRESS"
         date completed_on "NULL · CHECK ⇔ COMPLETED"
-        uuid objective_id FK "NULL → objective.id · RESTRICT"
+        uuid objective_id FK "NULL · (objective_id, user_id) → objective · RESTRICT"
         varchar(4000) outcome "NULL · resultado o impacto"
         varchar(4000) evidence "NULL · texto y enlaces"
         boolean is_achievement "NOT NULL · DEFAULT false"
@@ -188,25 +188,25 @@ Es un `enum` de PostgreSQL generado por Prisma. Los mismos valores están en `Ta
 
 ### 3.5 `task`
 
-| Columna          | Tipo            | Nulo | Por defecto         | Descripción                                                                                       |
-| ---------------- | --------------- | ---- | ------------------- | ------------------------------------------------------------------------------------------------- |
-| `id`             | `uuid`          | No   | `gen_random_uuid()` | Clave primaria interna; nunca sale por la API                                                     |
-| `user_id`        | `uuid`          | No   | —                   | Foránea a `app_user.id` (`RESTRICT`)                                                              |
-| `number`         | `integer`       | No   | —                   | Número de la secuencia de la usuaria; `UNIQUE (user_id, number)`, `CHECK (number > 0)`. Inmutable |
-| `title`          | `varchar(200)`  | No   | —                   | `CHECK (btrim(title) <> '')` (RF-8, F3)                                                           |
-| `status`         | `task_status`   | No   | `'IN_PROGRESS'`     | Estado actual (RF-8)                                                                              |
-| `completed_on`   | `date`          | Sí   | —                   | Fecha de finalización; `CHECK ((status = 'COMPLETED') = (completed_on IS NOT NULL))` (RF-24)      |
-| `objective_id`   | `uuid`          | Sí   | —                   | Foránea a `objective.id`, `ON DELETE RESTRICT` (RF-30); `NULL` = "Sin objetivo"                   |
-| `outcome`        | `varchar(4000)` | Sí   | —                   | Resultado o impacto; `NULL` si falta (el informe muestra la indicación para añadirlo, RF-34)      |
-| `evidence`       | `varchar(4000)` | Sí   | —                   | Evidencias: texto libre con enlaces que pinta el navegador; el servidor no los visita (OWASP A10) |
-| `is_achievement` | `boolean`       | No   | `false`             | Marca de logro                                                                                    |
-| `created_at`     | `timestamptz`   | No   | `now()`             | Marca técnica (la "fecha de creación" del dominio)                                                |
-| `updated_at`     | `timestamptz`   | No   | —                   | Marca técnica                                                                                     |
+| Columna          | Tipo            | Nulo | Por defecto         | Descripción                                                                                                  |
+| ---------------- | --------------- | ---- | ------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `id`             | `uuid`          | No   | `gen_random_uuid()` | Clave primaria interna; nunca sale por la API                                                                |
+| `user_id`        | `uuid`          | No   | —                   | Foránea a `app_user.id` (`RESTRICT`)                                                                         |
+| `number`         | `integer`       | No   | —                   | Número de la secuencia de la usuaria; `UNIQUE (user_id, number)`, `CHECK (number > 0)`. Inmutable            |
+| `title`          | `varchar(200)`  | No   | —                   | `CHECK (btrim(title) <> '')` (RF-8, F3)                                                                      |
+| `status`         | `task_status`   | No   | `'IN_PROGRESS'`     | Estado actual (RF-8)                                                                                         |
+| `completed_on`   | `date`          | Sí   | —                   | Fecha de finalización; `CHECK ((status = 'COMPLETED') = (completed_on IS NOT NULL))` (RF-24)                 |
+| `objective_id`   | `uuid`          | Sí   | —                   | `(objective_id, user_id)` → `objective (id, user_id)`, `ON DELETE RESTRICT` (RF-30); `NULL` = "Sin objetivo" |
+| `outcome`        | `varchar(4000)` | Sí   | —                   | Resultado o impacto; `NULL` si falta (el informe muestra la indicación para añadirlo, RF-34)                 |
+| `evidence`       | `varchar(4000)` | Sí   | —                   | Evidencias: texto libre con enlaces que pinta el navegador; el servidor no los visita (OWASP A10)            |
+| `is_achievement` | `boolean`       | No   | `false`             | Marca de logro                                                                                               |
+| `created_at`     | `timestamptz`   | No   | `now()`             | Marca técnica (la "fecha de creación" del dominio)                                                           |
+| `updated_at`     | `timestamptz`   | No   | —                   | Marca técnica                                                                                                |
 
 - **El código `T-003` no se guarda**: lo forma `TaskCode` a partir de `number` (prefijo `T-` y al menos tres cifras, sin límite superior). Al resolver `/tasks/{code}`, el dominio solo acepta la forma canónica (`T-003`, no `T-3` ni `T-0003`) y busca por `(user_id, number)`.
 - **El `CHECK` de RF-24** es la red de seguridad de la invariante que ya comprueba la entidad `Task`: si un camino olvidara borrar `completed_on` al salir de `Completada`, la transacción entera se deshace.
 - **Cadenas vacías.** El dominio guarda `outcome` y `evidence` recortados y convierte la cadena vacía en `NULL`, para que "falta el resultado" tenga un único valor y la comparación de "dato cambiado" (RF-12) no distinga `''` de `NULL`.
-- **Inquilino del objetivo.** La relación con `objective` es de una sola columna (§6, decisión DM-5): que el objetivo sea de la misma usuaria lo garantiza el caso de uso, que lo busca por `(id, user_id)` y responde `404` si no existe (D-8), y lo prueba un test de contrato con las dos usuarias del _seed_.
+- **Inquilino del objetivo.** El caso de uso busca el objetivo por `(id, user_id)` y responde `404` si no existe o es de otra usuaria (D-8); lo prueba un test de contrato con las dos usuarias del _seed_. La foránea compuesta (decisión DM-5, [ADR-0004](./adr/0004-foranea-compuesta-objetivo.md)) es la red de seguridad. Con `objective_id` a `NULL`, PostgreSQL no comprueba la foránea (`MATCH SIMPLE`), así que una tarea sin objetivo es válida.
 - **Borrado** (RF-25): `entry_item.task_id` es `ON DELETE RESTRICT`, así que una tarea mencionada por alguna entrada no se puede borrar ni por error; sus filas de `task_skill` sí se borran en cascada.
 
 ### 3.6 `skill`
@@ -270,9 +270,9 @@ Es un `enum` de PostgreSQL generado por Prisma. Los mismos valores están en `Ta
 
 - `UNIQUE (entry_id, task_id)`: una tarea, una vez por entrada (RF-11); la fusión (RF-10) actualiza el elemento existente en vez de insertar otro.
 - Índice por `task_id`: línea de tiempo de una tarea (RF-21), última actividad y número de entradas (RF-20) y las comprobaciones de RF-12 y RF-14.
-- **Los `changed_*` son los `changedFields` de D-4.** Al guardar, se calcula cada uno comparando el valor del elemento con el que tenía la tarea en ese momento ("un dato cuenta como cambiado si difería", RF-12). Reglas de mantenimiento:
-  - **Fusión en la misma fecha** (RF-10): el elemento fusionado queda con `changed_x = anterior OR nuevo`.
-  - **Edición de la entrada** (RF-14): un elemento que se conserva mantiene sus `changed_*` anteriores y suma (`OR`) los que cambie en esta edición; uno que se quita se borra con sus marcas.
+- **Los `changed_*` son los `changedFields` de D-4.** Los calcula solo `EntryMerger` (arquitectura §5.3), comparando el valor del elemento con el que tenía la tarea **antes de aplicar el elemento** ("un dato cuenta como cambiado si difería", RF-12). Un dato ausente no se marca; las competencias se comparan como conjunto, por `name_key`, y reordenarlas no cuenta como cambio ni reescribe `task_skill.position`. Reglas de mantenimiento:
+  - **Fusión en la misma fecha** (RF-10, `EntryMerger.merge`): el elemento fusionado queda con `changed_x = anterior OR nuevo`.
+  - **Edición de la entrada** (RF-14, `EntryMerger.replace`): un elemento que se conserva mantiene sus `changed_*` anteriores y suma (`OR`) los que cambie en esta edición; uno que se quita se borra con sus marcas.
   - **Cambios desde Tareas** (RF-23): no crean ni tocan elementos, así que nunca activan la protección.
 - **No se guarda una instantánea de los valores de detalle** en el elemento (decisión DM-1): la protección de RF-12 solo necesita saber si una entrada posterior _cambió_ el dato, y el recálculo de RF-14 no toca los datos de detalle. El valor vigente vive solo en `task`. El estado sí se guarda (`status`), porque RF-14 recalcula a partir de él y la línea de tiempo marca sus cambios (RF-21).
 
@@ -370,7 +370,7 @@ model Task {
   updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user      AppUser     @relation(fields: [userId], references: [id], onDelete: Restrict)
-  objective Objective?  @relation(fields: [objectiveId], references: [id], onDelete: Restrict)
+  objective Objective?  @relation(fields: [objectiveId, userId], references: [id, userId], onDelete: Restrict)
   items     EntryItem[]
   skills    TaskSkill[]
 
@@ -461,7 +461,7 @@ Notas sobre Prisma:
 
 - `@db.Date` llega al cliente como un `Date` de JavaScript a medianoche UTC. **Solo el adaptador de infraestructura** lo convierte, en las dos direcciones, con `CalendarDate.fromIso(d.toISOString().slice(0, 10))` y `new Date(\`${date}T00:00:00Z\`)`; nunca con métodos locales (`getDate()`, `toLocaleDateString()`). Un test de integración en zona no UTC (`TZ=America/Los_Angeles`) lo comprueba (arquitectura §12).
 - Los repositorios devuelven entidades del dominio, nunca tipos de `@prisma/client` (ADR-0002).
-- Las relaciones compuestas (`fields: [taskId, userId]`) reutilizan `userId` en dos relaciones del mismo modelo; Prisma lo permite y genera las dos claves foráneas compuestas.
+- Las relaciones compuestas (`fields: [taskId, userId]`) reutilizan `userId` en dos relaciones del mismo modelo; Prisma lo permite y genera las dos claves foráneas compuestas. En `Task.objective`, opcional, la columna `objectiveId` es opcional y `userId`, obligatoria: también es válido (ADR-0004). Para quitar el objetivo, el adaptador pone `objectiveId: null`; no usa `disconnect`, que intentaría anular también `userId`.
 
 ---
 
@@ -506,7 +506,9 @@ Las migraciones se versionan en `apps/api/prisma/migrations/` y se aplican con `
 
 ## 6. Correspondencia con el dominio
 
-| Dominio (`apps/api/src/domain`)           | Persistencia                                                                     |
+Los tipos de dominio se definen en `apps/api/src/domain`, salvo `CalendarDate` y `TaskStatus`, que se definen en `packages/shared/kernel` y el dominio importa (arquitectura §7).
+
+| Dominio                                   | Persistencia                                                                     |
 | ----------------------------------------- | -------------------------------------------------------------------------------- |
 | `User`                                    | `app_user`                                                                       |
 | `Entry` (identificada por `CalendarDate`) | `entry` + sus `entry_item`, ordenados por `position`                             |
@@ -542,7 +544,7 @@ Dentro de la transacción de `SaveDailyEntry`, en este orden:
    SELECT id FROM entry WHERE user_id = $1 AND entry_date = $2 FOR UPDATE;
    ```
 
-3. Bloquear las tareas afectadas en orden de `id` (evita interbloqueos entre dos guardados con tareas en común) y leer su estado actual:
+3. Bloquear las tareas afectadas en orden de `id` (evita interbloqueos entre dos guardados con tareas en común) y leer sus valores actuales (también sus competencias, en `task_skill`):
 
    ```sql
    SELECT * FROM task WHERE user_id = $1 AND id = ANY($2) ORDER BY id FOR UPDATE;
@@ -563,13 +565,13 @@ Dentro de la transacción de `SaveDailyEntry`, en este orden:
    WHERE ei.task_id = $1 AND e.entry_date > $2;
    ```
 
-   Con eso y el elemento del formulario, `EntryMerger` y `TaskStateProjector` deciden: el estado (y `completed_on = entry_date` si es `COMPLETED`) solo se aplica si `mentioned_later` es falso; cada dato de detalle, solo si su `*_changed_later` es falso.
+   Con eso, el elemento del formulario y los valores leídos en el paso 3, `EntryMerger` calcula primero las marcas `changed_*` (§3.9) y después `TaskStateProjector` decide: el estado (y `completed_on = entry_date` si es `COMPLETED`) solo se aplica si `mentioned_later` es falso; cada dato de detalle, solo si su `*_changed_later` es falso.
 
 5. Escribir `entry_item` (insertar o fusionar), `task`, `task_skill` y `skill` (creando o borrando las que haga falta), y hacer `COMMIT`. Si cualquier paso falla, incluido un `CHECK`, se deshace todo.
 
 ### 7.2 Eliminar una entrada o quitar un elemento (RF-14)
 
-Para cada tarea afectada, tras borrar las filas (la de `entry` arrastra sus `entry_item` por `CASCADE`):
+Para cada tarea afectada, **antes de borrar las filas** y dentro de la misma transacción, se leen sus dos menciones más recientes:
 
 ```sql
 SELECT ei.status, e.entry_date
@@ -577,10 +579,20 @@ FROM entry_item ei
 JOIN entry e ON e.id = ei.entry_id
 WHERE ei.task_id = $1
 ORDER BY e.entry_date DESC
-LIMIT 1;
+LIMIT 2;
 ```
 
-Si devuelve una fila, `status` pasa a ser el de esa fila y `completed_on` su `entry_date` si es `COMPLETED` (`NULL` si no). Si no devuelve nada, la tarea se queda como estaba. No se tocan objetivo, competencias, resultado, evidencias ni logro. Como una tarea solo puede tener un elemento por entrada y una entrada por fecha, `entry_date` es única por tarea y el `ORDER BY` no tiene empates.
+| Resultado                                                                        | Efecto en la tarea                                                                                          |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| La primera fila es de la entrada que se elimina o edita, y hay una segunda fila  | `status` pasa a ser el de la segunda fila y `completed_on` su `entry_date` si es `COMPLETED` (`NULL` si no) |
+| La primera fila es de otra entrada (la mención eliminada no era la más reciente) | `status` y `completed_on` no cambian                                                                        |
+| La primera fila es de la entrada que se elimina o edita, y no hay segunda        | `status` y `completed_on` no cambian; la tarea queda sin entradas                                           |
+
+La comprobación va antes porque, una vez borradas las filas, no se puede distinguir si la mención eliminada era la más reciente, y recalcular sin saberlo borraría un cambio hecho en Tareas. Después se borran las filas (la de `entry` arrastra sus `entry_item` por `CASCADE`). No se tocan objetivo, competencias, resultado, evidencias ni logro. Como una tarea solo puede tener un elemento por entrada y una entrada por fecha, `entry_date` es única por tarea y el `ORDER BY` no tiene empates.
+
+**Elementos conservados o añadidos al editar.** Siguen el paso 4 de §7.1. Además, en un elemento conservado el estado solo se aplica si difiere de `entry_item.status` leído antes de actualizar la fila.
+
+Las reglas de estado de este apartado son las de [ADR-0003](./adr/0003-estado-de-tarea-sin-reproyeccion.md) (Aceptada).
 
 ### 7.3 Lecturas
 
@@ -635,13 +647,13 @@ El _seed_ (`apps/api/prisma/seed.ts`) se ejecuta en cada despliegue y tiene que 
 
 Concretan lo que la arquitectura dejó abierto. Revisadas y aprobadas por la propietaria el 2026-11-23; cambiar cualquiera de ellas exige un ADR propio que la sustituya.
 
-| #    | Decisión                                                                                                                         | Motivo                                                                                                                                                                                                                           | Alternativa descartada                                                                                                     |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| DM-1 | `entry_item` guarda el estado y **solo las marcas** `changed_*` de los datos de detalle, no sus valores                          | RF-12 solo pregunta si una entrada posterior cambió el dato, y RF-14 no recalcula los datos de detalle; guardar los valores crearía una segunda fuente de verdad                                                                 | Instantánea completa de objetivo, competencias, resultado, evidencias y logro en cada elemento                             |
-| DM-2 | Claves primarias UUID; identificadores públicos: fecha (entrada), código `T-NNN` (tarea) y UUID (objetivo)                       | No revela volúmenes ni permite enumerar objetivos; las rutas siguen siendo legibles donde la usuaria las ve                                                                                                                      | `bigint` autoincremental expuesto en la API                                                                                |
-| DM-3 | Unicidad de competencias con una columna `name_key` calculada por el dominio, en lugar de `UNIQUE (user_id, lower(name))`        | Prisma no expresa índices sobre expresiones; con `name_key` la base y `SkillNormalizer` comparan exactamente con la misma función                                                                                                | Índice de expresión añadido a mano (Prisma lo ve como deriva) o tipo `citext` (otra extensión y otra regla de comparación) |
-| DM-4 | Una competencia que ninguna tarea usa se borra en la misma transacción                                                           | "Competencias conocidas" (RF-13) son las que están en uso; así no se sugieren grafías de competencias ya abandonadas                                                                                                             | Conservar las competencias huérfanas indefinidamente                                                                       |
-| DM-5 | Claves foráneas compuestas `(x_id, user_id)` en `entry_item` y `task_skill`; `task.objective_id` es de una sola columna          | Aislamiento por cualquier camino (RF-3, RNF-6) donde Prisma lo permite; Prisma no admite una relación opcional compuesta con una columna obligatoria, así que el objetivo se protege en el caso de uso y con un test de contrato | Sin foráneas compuestas (el aislamiento dependería solo del código) o _triggers_                                           |
-| DM-6 | `task_skill.position` guarda el orden de introducción de las competencias                                                        | Sin él, el orden de las competencias de una tarea en el Markdown dependería del plan de la consulta y rompería RF-39                                                                                                             | Ordenar alfabéticamente (cambia lo que escribió la usuaria) o sin orden definido                                           |
-| DM-7 | Límites de longitud: títulos 200, nombre de competencia 60, descripción y "Cómo se mide" 2000, resultado, evidencias y nota 4000 | El PRD no fija límites; estos cubren de sobra el uso previsto y acotan el tamaño de las peticiones (OWASP A04)                                                                                                                   | `text` sin límite en todas las columnas                                                                                    |
-| DM-8 | La tabla `session` la crean las migraciones de Prisma, no `connect-pg-simple`                                                    | Una sola herramienta gestiona el esquema y no hay deriva entre la base y `schema.prisma`                                                                                                                                         | `createTableIfMissing: true` en `connect-pg-simple`                                                                        |
+| #    | Decisión                                                                                                                                                                                                                                                                                                      | Motivo                                                                                                                                                           | Alternativa descartada                                                                                                     |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| DM-1 | `entry_item` guarda el estado y **solo las marcas** `changed_*` de los datos de detalle, no sus valores                                                                                                                                                                                                       | RF-12 solo pregunta si una entrada posterior cambió el dato, y RF-14 no recalcula los datos de detalle; guardar los valores crearía una segunda fuente de verdad | Instantánea completa de objetivo, competencias, resultado, evidencias y logro en cada elemento                             |
+| DM-2 | Claves primarias UUID; identificadores públicos: fecha (entrada), código `T-NNN` (tarea) y UUID (objetivo)                                                                                                                                                                                                    | No revela volúmenes ni permite enumerar objetivos; las rutas siguen siendo legibles donde la usuaria las ve                                                      | `bigint` autoincremental expuesto en la API                                                                                |
+| DM-3 | Unicidad de competencias con una columna `name_key` calculada por el dominio, en lugar de `UNIQUE (user_id, lower(name))`                                                                                                                                                                                     | Prisma no expresa índices sobre expresiones; con `name_key` la base y `SkillNormalizer` comparan exactamente con la misma función                                | Índice de expresión añadido a mano (Prisma lo ve como deriva) o tipo `citext` (otra extensión y otra regla de comparación) |
+| DM-4 | Una competencia que ninguna tarea usa se borra en la misma transacción                                                                                                                                                                                                                                        | "Competencias conocidas" (RF-13) son las que están en uso; así no se sugieren grafías de competencias ya abandonadas                                             | Conservar las competencias huérfanas indefinidamente                                                                       |
+| DM-5 | Claves foráneas compuestas `(x_id, user_id)` en `entry_item`, `task_skill` y `task.objective_id`. **Sustituida en parte por [ADR-0004](./adr/0004-foranea-compuesta-objetivo.md) (Aceptada, 2026-11-30):** la foránea de `task.objective_id` pasa de una sola columna a compuesta. El resto de DM-5 no cambia | Aislamiento por cualquier camino (RF-3, RNF-6)                                                                                                                   | Sin foráneas compuestas (el aislamiento dependería solo del código) o _triggers_                                           |
+| DM-6 | `task_skill.position` guarda el orden de introducción de las competencias                                                                                                                                                                                                                                     | Sin él, el orden de las competencias de una tarea en el Markdown dependería del plan de la consulta y rompería RF-39                                             | Ordenar alfabéticamente (cambia lo que escribió la usuaria) o sin orden definido                                           |
+| DM-7 | Límites de longitud: títulos 200, nombre de competencia 60, descripción y "Cómo se mide" 2000, resultado, evidencias y nota 4000                                                                                                                                                                              | El PRD no fija límites; estos cubren de sobra el uso previsto y acotan el tamaño de las peticiones (OWASP A04)                                                   | `text` sin límite en todas las columnas                                                                                    |
+| DM-8 | La tabla `session` la crean las migraciones de Prisma, no `connect-pg-simple`                                                                                                                                                                                                                                 | Una sola herramienta gestiona el esquema y no hay deriva entre la base y `schema.prisma`                                                                         | `createTableIfMissing: true` en `connect-pg-simple`                                                                        |

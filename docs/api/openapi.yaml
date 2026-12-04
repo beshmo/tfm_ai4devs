@@ -235,7 +235,8 @@ paths:
           the task. Each detail field present in the item is applied only if no later-dated
           entry changed that same field; it counts as changed by this entry if it differed from
           the task's value. **Absent detail fields are left untouched and do not count as
-          changed.**
+          changed.** Skills are compared as a set: the same skills in another order are not a
+          change and the task keeps its order.
 
         Repeating the same request does not create a second entry, but appends the note again:
         the operation is keyed by date, not idempotent.
@@ -302,11 +303,18 @@ paths:
         not appended. At least one item is required: to empty an entry, delete it.
 
         - An item kept for the same task keeps its previous "changed" marks and adds the ones
-          changed by this edit; detail fields follow the same rules as `PUT` (RF-12).
-        - For every task whose item is removed, status and `completedOn` are recalculated from
-          the most recent remaining entry that mentions it; if none remains, the task keeps its
-          current values and becomes a task without entries. Detail fields are never
-          recalculated (RF-14).
+          changed by this edit, compared with the task's values before the edit; a removed item
+          loses its marks. Detail fields follow the same rules as `PUT` (RF-12). Skills are
+          compared as a set: sending the same skills in another order changes nothing.
+        - The status of an added or kept item becomes the task status (and `completedOn` the
+          entry date if `COMPLETED`, otherwise `null`) only if no later-dated entry mentions the
+          task (RF-12). For a kept item, its status must also differ from the one stored in that
+          item: editing only the note never overwrites a change made in the task list.
+        - For every task whose item is removed, status and `completedOn` are recalculated **only
+          if** the removed item was the most recent mention of the task and another one remains:
+          they are taken from the most recent remaining entry that mentions it. Otherwise they do
+          not change; if no mention remains, the task becomes a task without entries. Detail
+          fields are never recalculated (RF-14).
         - Same validation as `PUT`: no repeated task (RF-11), new tasks and objectives allowed.
       parameters:
         - $ref: "#/components/parameters/ClientDate"
@@ -337,8 +345,10 @@ paths:
       operationId: deleteEntry
       summary: Delete an entry
       description: |
-        Deletes the entry and its items, never its tasks. Affected tasks are recalculated as in
-        `PATCH` (RF-14, RF-18). Confirmation is a UI concern (RF-5).
+        Deletes the entry and its items, never its tasks. For each affected task, status and
+        `completedOn` are recalculated **only if** this entry was its most recent mention and
+        another one remains, as for removed items in `PATCH`; otherwise they do not change
+        (RF-14, RF-18). Confirmation is a UI concern (RF-5).
       parameters:
         - $ref: "#/components/parameters/ClientDate"
       responses:

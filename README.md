@@ -15,9 +15,15 @@
 
 ### **0.1. Tu nombre completo:**
 
+Esperanza Pérez Sánchez
+
 ### **0.2. Nombre del proyecto:**
 
+Diario de trabajo (`diario`)
+
 ### **0.3. Descripción breve del proyecto:**
+
+Aplicación web personal para registrar tareas diarias, su estado y resultado, y generar informes de evaluación de objetivos.
 
 ### **0.4. URL del proyecto:**
 
@@ -25,7 +31,7 @@
 
 ### 0.5. URL o archivo comprimido del repositorio
 
-> Puedes tenerlo alojado en público o en privado, en cuyo caso deberás compartir los accesos de manera segura. Puedes enviarlos a [alvaro@lidr.co](mailto:alvaro@lidr.co) usando algún servicio como [onetimesecret](https://onetimesecret.com/). También puedes compartir por correo un archivo zip con el contenido
+[https://github.com/beshmo/tfm_ai4devs](https://github.com/beshmo/tfm_ai4devs)
 
 ---
 
@@ -86,25 +92,34 @@ flowchart TB
         direction TB
         iface["interfaz<br/>controllers · SessionGuard · validación zod · filtro de errores"]
         app["aplicación<br/>casos de uso: SaveDailyEntry, DeleteEntry, UpdateTask,<br/>GeneratePeriodReport…"]
-        dom["dominio<br/>entidades · reglas (fusión, proyección de estado,<br/>normalización, informe) · puertos"]
+        dom["dominio<br/>entidades · reglas (fusión, estado por fecha de entrada,<br/>normalización, informe) · puertos"]
         infra["infraestructura<br/>repositorios Prisma · secuencia de ID · sesión"]
         iface --> app --> dom
         infra -. implementa puertos .-> dom
     end
 
-    shared["packages/shared<br/>esquemas zod · tipos · CalendarDate"]
+    subgraph sharedpkg["packages/shared"]
+        contracts["contracts<br/>esquemas zod · tipos de los DTO"]
+        kernel["kernel (TS puro)<br/>CalendarDate · Period · TaskStatus"]
+    end
     db[("PostgreSQL<br/>datos del diario + sesiones")]
 
     user -- HTTPS --> spa
     spa -- "fetch /api · cookie de sesión" --> iface
     infra -- "Prisma · transacciones" --> db
-    shared -.- spa
-    shared -.- iface
+    spa -. importa .-> contracts
+    iface -. importa .-> contracts
+    contracts -. importa .-> kernel
+    spa -. importa .-> kernel
+    iface -. importa .-> kernel
+    app -. importa .-> kernel
+    dom -. importa .-> kernel
+    infra -. importa .-> kernel
 ```
 
 En local se levanta con `docker compose`; en la nube, en Kubernetes (DOKS) con `Deployment` para `web` y `api`, `StatefulSet` + `PersistentVolumeClaim` para PostgreSQL e `Ingress` con TLS. GitHub Actions construye y publica las imágenes; el despliegue al clúster es manual.
 
-**Patrón.** El backend sigue **Clean Architecture** (dominio → aplicación → infraestructura/interfaz), con las dependencias siempre hacia dentro: el dominio y los casos de uso son TypeScript puro y no importan `@nestjs/*` ni `@prisma/client`. La inyección de dependencias de NestJS conecta los puertos del dominio con sus adaptadores de Prisma. En el frontend no se replica la separación formal, pero la lógica que no es de interfaz vive en funciones y hooks puros.
+**Patrón.** El backend sigue **Clean Architecture** (dominio → aplicación → infraestructura/interfaz), con las dependencias siempre hacia dentro: el dominio y los casos de uso son TypeScript puro y no importan `@nestjs/*` ni `@prisma/client`. Del paquete compartido solo pueden importar `kernel` (`CalendarDate`, `Period`, `TaskStatus`; TypeScript puro), nunca `contracts` (zod y DTO). La inyección de dependencias de NestJS conecta los puertos del dominio con sus adaptadores de Prisma. En el frontend no se replica la separación formal, pero la lógica que no es de interfaz vive en funciones y hooks puros.
 
 **Por qué esta arquitectura.** El producto es pequeño (una usuaria, unos cientos de entradas al año) pero tiene reglas de integridad estrictas con test propio en el PRD: fusión de entradas en la misma fecha, protección por fecha al rellenar días pasados, recálculo de estados al eliminar, IDs de tarea secuenciales sin duplicados con peticiones simultáneas y un informe exportado idéntico byte a byte. La arquitectura se elige para que esas reglas vivan en un único sitio, se prueben sin infraestructura y se cumplan "por cualquier camino".
 
@@ -114,7 +129,7 @@ En local se levanta con `docker compose`; en la nube, en Kubernetes (DOKS) con `
 - **Integridad garantizada en el servidor:** cada caso de uso es una transacción; las reglas se refuerzan con restricciones de PostgreSQL (`UNIQUE`, `CHECK`, `ON DELETE RESTRICT`). El frontend nunca replica reglas: invalida y vuelve a leer.
 - **Informe determinista:** el informe y su Markdown se generan con funciones puras del dominio, con orden total y sin depender del reloj.
 - **Seguridad sencilla:** mismo origen, cookie `HttpOnly` + `SameSite=Strict`, sin CORS; el `userId` sale solo de la sesión y es parámetro obligatorio de cada repositorio (aislamiento entre usuarias).
-- **Contratos compartidos:** un mismo esquema zod valida en el backend y tipa el frontend.
+- **Contratos compartidos:** un mismo esquema zod (`contracts`) valida en el backend y tipa el frontend; los tipos básicos (`kernel`) se definen una sola vez.
 - **Despliegue reproducible:** las mismas imágenes en `docker compose` (revisor externo) y en Kubernetes.
 
 **Sacrificios y déficits:**
@@ -130,19 +145,19 @@ Detalle completo (diagramas de contexto, capas, secuencia, datos, despliegue y C
 
 ### **2.2. Descripción de componentes principales:**
 
-| Componente                                 | Tecnología                                                   | Responsabilidad                                                                                                                                                                                                          |
-| ------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Frontend (`apps/web`)**                  | React + Vite, TanStack Query, TypeScript; servido por nginx  | Las cuatro pestañas (Diario, Tareas, Objetivos, Informe), cabecera con resumen en vivo, mensajes y confirmaciones en la página, tema claro/oscuro y diseño adaptado a pantallas estrechas. Genera el PDF en el navegador |
-| **API REST (`apps/api`)**                  | NestJS sobre Node.js, TypeScript                             | Expone `/api` (entradas, tareas, objetivos, competencias, resumen, informe, autenticación) y traduce HTTP a casos de uso                                                                                                 |
-| ↳ Capa de dominio                          | TypeScript puro                                              | Entidades (`Entry`, `Task`, `Objective`…), `CalendarDate` y las reglas: `EntryMerger` (fusión), `TaskStateProjector` (protección por fecha y recálculo), `SkillNormalizer`, `ReportBuilder` y `MarkdownRenderer`         |
-| ↳ Capa de aplicación                       | TypeScript puro                                              | Un caso de uso por operación (`SaveDailyEntry`, `DeleteEntry`, `UpdateTask`, `GeneratePeriodReport`…), cada uno en una transacción a través del puerto `UnitOfWork`                                                      |
-| ↳ Capa de infraestructura                  | Prisma, `express-session` + `connect-pg-simple`, Argon2      | Repositorios sobre PostgreSQL, secuencia atómica de ID de tarea por usuaria, almacén de sesiones y hash de contraseñas                                                                                                   |
-| ↳ Capa de interfaz                         | Controllers, guards y pipes de NestJS, `@nestjs/throttler`   | `SessionGuard` (`401` sin sesión, caducidad a los 30 min), validación con zod, límite de intentos de login y traducción de errores de dominio a HTTP                                                                     |
-| **Paquete compartido (`packages/shared`)** | TypeScript, zod                                              | Esquemas y tipos de los DTO, enumeraciones y utilidades de fechas de calendario (`CalendarDate`, cálculo del periodo) usados por los dos lados                                                                           |
-| **Base de datos**                          | PostgreSQL                                                   | Datos del diario y sesiones; restricciones de unicidad, `CHECK` y `RESTRICT` como red de seguridad de las reglas; _seed_ idempotente con dos usuarias de prueba                                                          |
-| **Contenedores y orquestación**            | Docker, `docker compose`, Kubernetes (DOKS), ingress-nginx   | Entorno local reproducible para el revisor y despliegue en la nube (`Deployment`, `StatefulSet` + `PVC`, `Ingress`, `Job` de migraciones y _seed_)                                                                       |
-| **CI**                                     | GitHub Actions, GHCR                                         | Lint, tests (Jest, Vitest, Playwright), `pnpm audit`, construcción y publicación de las imágenes de `api` y `web`                                                                                                        |
-| **Tests**                                  | Jest + supertest, Vitest + React Testing Library, Playwright | Unitarios de dominio, integración contra PostgreSQL real, contrato HTTP, componentes y E2E del flujo principal                                                                                                           |
+| Componente                                 | Tecnología                                                   | Responsabilidad                                                                                                                                                                                                                      |
+| ------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Frontend (`apps/web`)**                  | React + Vite, TanStack Query, TypeScript; servido por nginx  | Las cuatro pestañas (Diario, Tareas, Objetivos, Informe), cabecera con resumen en vivo, mensajes y confirmaciones en la página, tema claro/oscuro y diseño adaptado a pantallas estrechas. Genera el PDF en el navegador             |
+| **API REST (`apps/api`)**                  | NestJS sobre Node.js, TypeScript                             | Expone `/api` (entradas, tareas, objetivos, competencias, resumen, informe, autenticación) y traduce HTTP a casos de uso                                                                                                             |
+| ↳ Capa de dominio                          | TypeScript puro                                              | Entidades (`Entry`, `Task`, `Objective`…) y las reglas: `EntryMerger` (fusión, reemplazo y marcas `changedFields`), `TaskStateProjector` (protección por fecha y recálculo), `SkillNormalizer`, `ReportBuilder` y `MarkdownRenderer` |
+| ↳ Capa de aplicación                       | TypeScript puro                                              | Un caso de uso por operación (`SaveDailyEntry`, `DeleteEntry`, `UpdateTask`, `GeneratePeriodReport`…), cada uno en una transacción a través del puerto `UnitOfWork`                                                                  |
+| ↳ Capa de infraestructura                  | Prisma, `express-session` + `connect-pg-simple`, Argon2      | Repositorios sobre PostgreSQL, secuencia atómica de ID de tarea por usuaria, almacén de sesiones y hash de contraseñas                                                                                                               |
+| ↳ Capa de interfaz                         | Controllers, guards y pipes de NestJS, `@nestjs/throttler`   | `SessionGuard` (`401` sin sesión, caducidad a los 30 min), validación con zod, límite de intentos de login y traducción de errores de dominio a HTTP                                                                                 |
+| **Paquete compartido (`packages/shared`)** | TypeScript, zod                                              | `kernel`: TypeScript puro con `CalendarDate`, `Period`, el cálculo del periodo y `TaskStatus`, usado por los dos lados y por el dominio. `contracts`: esquemas zod y tipos de los DTO, que el dominio y la aplicación no importan    |
+| **Base de datos**                          | PostgreSQL                                                   | Datos del diario y sesiones; restricciones de unicidad, `CHECK` y `RESTRICT` como red de seguridad de las reglas; _seed_ idempotente con dos usuarias de prueba                                                                      |
+| **Contenedores y orquestación**            | Docker, `docker compose`, Kubernetes (DOKS), ingress-nginx   | Entorno local reproducible para el revisor y despliegue en la nube (`Deployment`, `StatefulSet` + `PVC`, `Ingress`, `Job` de migraciones y _seed_)                                                                                   |
+| **CI**                                     | GitHub Actions, GHCR                                         | Lint, tests (Jest, Vitest, Playwright), `pnpm audit`, construcción y publicación de las imágenes de `api` y `web`                                                                                                                    |
+| **Tests**                                  | Jest + supertest, Vitest + React Testing Library, Playwright | Unitarios de dominio, integración contra PostgreSQL real, contrato HTTP, componentes y E2E del flujo principal                                                                                                                       |
 
 ### **2.3. Descripción de alto nivel del proyecto y estructura de ficheros**
 
@@ -166,7 +181,7 @@ Detalle completo (diagramas de contexto, capas, secuencia, datos, despliegue y C
 
 ### **3.1. Diagrama del modelo de datos:**
 
-PostgreSQL, gestionado con Prisma. Todas las tablas del diario llevan `user_id` (aislamiento por usuaria, RF-3); las tablas de relación usan claves foráneas compuestas `(x_id, user_id)` para que la base rechace mezclar registros de dos usuarias. Las fechas de calendario son `date`, sin hora (RNF-4).
+PostgreSQL, gestionado con Prisma. Todas las tablas del diario llevan `user_id` (aislamiento por usuaria, RF-3); las tablas de relación y el vínculo de la tarea con su objetivo usan claves foráneas compuestas `(x_id, user_id)` para que la base rechace mezclar registros de dos usuarias. Las fechas de calendario son `date`, sin hora (RNF-4).
 
 ```mermaid
 erDiagram
@@ -208,7 +223,7 @@ erDiagram
         varchar(200) title "NOT NULL · CHECK no vacío"
         task_status status "NOT NULL · DEFAULT IN_PROGRESS"
         date completed_on "NULL · CHECK ⇔ COMPLETED"
-        uuid objective_id FK "NULL → objective.id · RESTRICT"
+        uuid objective_id FK "NULL · (objective_id, user_id) → objective · RESTRICT"
         varchar(4000) outcome "NULL · resultado o impacto"
         varchar(4000) evidence "NULL · texto y enlaces"
         boolean is_achievement "NOT NULL · DEFAULT false"
@@ -268,7 +283,7 @@ Además existe la tabla `session` de `connect-pg-simple` (`sid` PK, `sess json`,
 
 Lo derivable no se guarda: la última actividad y el número de entradas de cada tarea, los contadores de objetivo, el resumen de la cabecera y el informe se calculan en cada consulta (RNF-3: 300 entradas, 600 tareas).
 
-Detalle completo (columnas, tipos, `schema.prisma`, `CHECK` complementarios, consultas que sostienen cada regla, índices, _seed_ y decisiones DM-1 a DM-8) en [`docs/modelo-de-datos.md`](docs/modelo-de-datos.md).
+Detalle completo (columnas, tipos, `schema.prisma`, `CHECK` complementarios, consultas que sostienen cada regla, índices, _seed_ y decisiones DM-1 a DM-8) en [`docs/modelo-de-datos.md`](docs/modelo-de-datos.md). La foránea compuesta de `task` a `objective` se decide en el [ADR-0004](docs/adr/0004-foranea-compuesta-objetivo.md).
 
 ---
 
@@ -547,7 +562,7 @@ Las 23 historias del MVP, todas con sus criterios de aceptación completos, est�
 
 ## 6. Tickets de Trabajo
 
-Los tres tickets salen del backlog del MVP ([`docs/backlog/backlog-mvp.md`](docs/backlog/backlog-mvp.md)), que tiene 26 tickets ligeros en las cinco primeras historias. Son la versión detallada de tres de ellos, elegidos porque concentran las reglas centrales del primer flujo de registro: las tablas sobre las que se registra y se consulta, el guardado de la entrada del día y el editor del Diario. Conservan el ID provisional y el título del backlog; los criterios de aceptación completos viven en su historia. Todo el diseño que citan sale de [`docs/arquitectura.md`](docs/arquitectura.md), [`docs/modelo-de-datos.md`](docs/modelo-de-datos.md), [`docs/api/openapi.yaml`](docs/api/openapi.yaml) y los ADR; lo que esos documentos no fijan aparece como **pendiente**.
+Los tres tickets salen del backlog del MVP ([`docs/backlog/backlog-mvp.md`](docs/backlog/backlog-mvp.md)), que tiene 26 tickets ligeros en las cinco primeras historias. Son la versión detallada de tres de ellos, elegidos porque concentran las reglas centrales del primer flujo de registro: las tablas sobre las que se registra y se consulta, el guardado de la entrada del día y el editor del Diario. Conservan el ID provisional y el título del backlog; los criterios de aceptación completos viven en su historia. Todo el diseño que citan sale de [`docs/arquitectura.md`](docs/arquitectura.md), [`docs/modelo-de-datos.md`](docs/modelo-de-datos.md), [`docs/api/openapi.yaml`](docs/api/openapi.yaml) y los ADR.
 
 Definition of Done común a los tres (además del suyo): tests escritos primero y vistos fallar (TDD); `domain/` y `application/` sin `@nestjs/*` ni `@prisma/client`; errores con el código estable de `openapi.yaml`; la operación nueva añadida a los tests de `401` y de aislamiento entre `demo` y `demo2`; ESLint y Prettier sin errores; Conventional Commits; ningún secreto en el repositorio; trabajo dentro del cambio de OpenSpec de su historia.
 
@@ -570,13 +585,13 @@ _Alcance._
 
 _Diseño técnico_ ([modelo de datos](docs/modelo-de-datos.md) §3.1, §3.5–§3.9, §4, §5 y §8). Nombres físicos en `snake_case`; modelos Prisma en `PascalCase` con `@@map`/`@map`, exactamente como en el `schema.prisma` del §4.
 
-| Tabla        | Columnas (tipo · nulo · por defecto)                                                                                                                                                                                                                                                                                                              | Claves y restricciones                                                                                                                                                                                                     |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `task`       | `id uuid` PK `gen_random_uuid()` · `user_id uuid` · `number integer` · `title varchar(200)` · `status task_status` `DEFAULT 'IN_PROGRESS'` · `completed_on date NULL` · `objective_id uuid NULL` · `outcome varchar(4000) NULL` · `evidence varchar(4000) NULL` · `is_achievement boolean DEFAULT false` · `created_at`, `updated_at timestamptz` | FK `user_id` → `app_user` `RESTRICT`; FK `objective_id` → `objective.id` `RESTRICT` (una sola columna, DM-5); `UNIQUE (user_id, number)`; `UNIQUE (id, user_id)`; `CHECK` estado ⇔ fecha, número positivo, título no vacío |
-| `skill`      | `id uuid` PK · `user_id uuid` · `name varchar(60)` · `name_key varchar(60)` · `created_at timestamptz`                                                                                                                                                                                                                                            | FK `user_id` → `app_user` `RESTRICT`; `UNIQUE (user_id, name_key)` (DM-3); `UNIQUE (id, user_id)`; `CHECK` nombre no vacío y `name_key` normalizada                                                                        |
-| `task_skill` | `task_id uuid` · `skill_id uuid` · `user_id uuid` · `position integer`                                                                                                                                                                                                                                                                            | PK `(task_id, skill_id)`; FK `(task_id, user_id)` → `task (id, user_id)` `CASCADE`; FK `(skill_id, user_id)` → `skill (id, user_id)` `RESTRICT`; `CHECK (position >= 0)`                                                   |
-| `entry`      | `id uuid` PK · `user_id uuid` · `entry_date date` · `created_at`, `updated_at timestamptz`                                                                                                                                                                                                                                                        | FK `user_id` → `app_user` `RESTRICT`; `UNIQUE (user_id, entry_date)` (RF-10); `UNIQUE (id, user_id)`                                                                                                                       |
-| `entry_item` | `id uuid` PK · `entry_id`, `task_id`, `user_id uuid` · `position integer` · `note text DEFAULT ''` · `status task_status` · `changed_objective`, `changed_skills`, `changed_outcome`, `changed_evidence`, `changed_achievement boolean DEFAULT false`                                                                                             | FK `(entry_id, user_id)` → `entry (id, user_id)` `CASCADE`; FK `(task_id, user_id)` → `task (id, user_id)` `RESTRICT` (RF-25); `UNIQUE (entry_id, task_id)` (RF-11); `CHECK (position >= 0)`                               |
+| Tabla        | Columnas (tipo · nulo · por defecto)                                                                                                                                                                                                                                                                                                              | Claves y restricciones                                                                                                                                                                                                                                                                  |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `task`       | `id uuid` PK `gen_random_uuid()` · `user_id uuid` · `number integer` · `title varchar(200)` · `status task_status` `DEFAULT 'IN_PROGRESS'` · `completed_on date NULL` · `objective_id uuid NULL` · `outcome varchar(4000) NULL` · `evidence varchar(4000) NULL` · `is_achievement boolean DEFAULT false` · `created_at`, `updated_at timestamptz` | FK `user_id` → `app_user` `RESTRICT`; FK `(objective_id, user_id)` → `objective (id, user_id)` `RESTRICT` (DM-5, [ADR-0004](docs/adr/0004-foranea-compuesta-objetivo.md)); `UNIQUE (user_id, number)`; `UNIQUE (id, user_id)`; `CHECK` estado ⇔ fecha, número positivo, título no vacío |
+| `skill`      | `id uuid` PK · `user_id uuid` · `name varchar(60)` · `name_key varchar(60)` · `created_at timestamptz`                                                                                                                                                                                                                                            | FK `user_id` → `app_user` `RESTRICT`; `UNIQUE (user_id, name_key)` (DM-3); `UNIQUE (id, user_id)`; `CHECK` nombre no vacío y `name_key` normalizada                                                                                                                                     |
+| `task_skill` | `task_id uuid` · `skill_id uuid` · `user_id uuid` · `position integer`                                                                                                                                                                                                                                                                            | PK `(task_id, skill_id)`; FK `(task_id, user_id)` → `task (id, user_id)` `CASCADE`; FK `(skill_id, user_id)` → `skill (id, user_id)` `RESTRICT`; `CHECK (position >= 0)`                                                                                                                |
+| `entry`      | `id uuid` PK · `user_id uuid` · `entry_date date` · `created_at`, `updated_at timestamptz`                                                                                                                                                                                                                                                        | FK `user_id` → `app_user` `RESTRICT`; `UNIQUE (user_id, entry_date)` (RF-10); `UNIQUE (id, user_id)`                                                                                                                                                                                    |
+| `entry_item` | `id uuid` PK · `entry_id`, `task_id`, `user_id uuid` · `position integer` · `note text DEFAULT ''` · `status task_status` · `changed_objective`, `changed_skills`, `changed_outcome`, `changed_evidence`, `changed_achievement boolean DEFAULT false`                                                                                             | FK `(entry_id, user_id)` → `entry (id, user_id)` `CASCADE`; FK `(task_id, user_id)` → `task (id, user_id)` `RESTRICT` (RF-25); `UNIQUE (entry_id, task_id)` (RF-11); `CHECK (position >= 0)`                                                                                            |
 
 Todas las columnas son `NOT NULL` salvo las marcadas `NULL`. `entry_item` guarda solo las marcas `changed_*`, no los valores de detalle (DM-1). Índices además de los que crean las claves: `task (user_id, completed_on)`, `task (objective_id)`, `task_skill (skill_id)` y `entry_item (task_id)` (§8).
 
@@ -592,14 +607,14 @@ _Pasos._
 
 _Plan de TDD_ (integración con Jest contra PostgreSQL real, con la base aislada de E1-1.2; cada test intenta guardar la fila que debe rechazarse):
 
-| Tabla        | Tests que se escriben primero                                                                                                                                                                                                                             |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `task`       | Número repetido para la misma usuaria rechazado (y aceptado para la otra); número `0`; título en blanco; título de 201 caracteres; `COMPLETED` sin `completed_on` y `IN_PROGRESS` con `completed_on`; objetivo inexistente; borrar un objetivo con tareas |
-| `skill`      | `name_key` repetido para la misma usuaria rechazado (y aceptado para la otra); nombre en blanco; `name_key` vacía o con espacios al principio o al final                                                                                                  |
-| `task_skill` | Par `(task_id, skill_id)` repetido; `position` negativa; competencia de la otra usuaria; borrar una tarea borra sus filas; borrar una competencia en uso se rechaza                                                                                       |
-| `entry`      | Misma fecha dos veces para la misma usuaria rechazada (y aceptada para la otra)                                                                                                                                                                           |
-| `entry_item` | Misma tarea dos veces en una entrada; `position` negativa; tarea de la otra usuaria (foránea compuesta, RF-3); borrar una tarea mencionada se rechaza (RF-25); borrar una entrada borra sus elementos                                                     |
-| _Seed_       | Ejecutarlo dos veces deja exactamente las mismas filas                                                                                                                                                                                                    |
+| Tabla        | Tests que se escriben primero                                                                                                                                                                                                                                                                                                                     |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `task`       | Número repetido para la misma usuaria rechazado (y aceptado para la otra); número `0`; título en blanco; título de 201 caracteres; `COMPLETED` sin `completed_on` y `IN_PROGRESS` con `completed_on`; objetivo inexistente; objetivo de la otra usuaria (foránea compuesta, RF-3); sin objetivo (`NULL`), aceptada; borrar un objetivo con tareas |
+| `skill`      | `name_key` repetido para la misma usuaria rechazado (y aceptado para la otra); nombre en blanco; `name_key` vacía o con espacios al principio o al final                                                                                                                                                                                          |
+| `task_skill` | Par `(task_id, skill_id)` repetido; `position` negativa; competencia de la otra usuaria; borrar una tarea borra sus filas; borrar una competencia en uso se rechaza                                                                                                                                                                               |
+| `entry`      | Misma fecha dos veces para la misma usuaria rechazada (y aceptada para la otra)                                                                                                                                                                                                                                                                   |
+| `entry_item` | Misma tarea dos veces en una entrada; `position` negativa; tarea de la otra usuaria (foránea compuesta, RF-3); borrar una tarea mencionada se rechaza (RF-25); borrar una entrada borra sus elementos                                                                                                                                             |
+| _Seed_       | Ejecutarlo dos veces deja exactamente las mismas filas                                                                                                                                                                                                                                                                                            |
 
 _Criterios de aceptación._ Todos los tests anteriores pasan; la migración se aplica desde cero sin errores y sin deriva; el _seed_ sigue siendo idempotente; ninguna tabla nueva permite enlazar registros de dos usuarias; los criterios 2, 6 y 9 de E4-1 tienen en la base los datos que necesitan (se comprueban en E4-1.2).
 
@@ -651,29 +666,31 @@ _Contrato_ ([`openapi.yaml`](docs/api/openapi.yaml), `saveDailyEntry`):
 _Diseño técnico_ ([arquitectura](docs/arquitectura.md) §5.1–§5.4 y §5.6; [modelo de datos](docs/modelo-de-datos.md) §7.1):
 
 - **Capas.**
-  - **Interfaz:** `EntriesController` es fino. Toma `userId` solo de la sesión, recibe `today` como `CalendarDate` del interceptor y el DTO validado, llama a `SaveDailyEntry.execute(userId, today, date, dto)` y devuelve el resultado. `DomainErrorFilter` traduce los errores de dominio a la tabla anterior.
-  - **Aplicación:** `SaveDailyEntry` es TypeScript puro, sin decoradores, construido con `useFactory`. Depende de los puertos `EntryRepository`, `TaskRepository`, `ObjectiveRepository`, `SkillRepository`, `TaskCodeSequence` y `UnitOfWork`.
+  - **Interfaz:** `EntriesController` es fino. Toma `userId` solo de la sesión, recibe `today` como `CalendarDate` del interceptor y el DTO validado, lo convierte en `SaveDailyEntryCommand`, llama a `SaveDailyEntry.execute(userId, today, date, command)` y devuelve el resultado como DTO. `DomainErrorFilter` traduce los errores de dominio a la tabla anterior.
+  - **Aplicación:** `SaveDailyEntry` es TypeScript puro, sin decoradores, construido con `useFactory`. Define `SaveDailyEntryCommand` y no importa los DTO. Depende de los puertos `EntryRepository`, `TaskRepository`, `ObjectiveRepository`, `SkillRepository`, `TaskCodeSequence` y `UnitOfWork`.
   - **Infraestructura:** adaptadores Prisma de E2-1.3.
 - **Antes de la transacción:** se rechaza `date > today` y cualquier tarea repetida en el formulario.
 - **Dentro de `UnitOfWork.run`** (una transacción `READ COMMITTED`), en este orden:
-  1. Crear los objetivos nuevos (solo título) y las tareas nuevas, obteniendo cada número con `UPDATE task_code_sequence … RETURNING`. Cada `{ title }` crea uno.
+  1. Crear los objetivos nuevos (solo título) y las tareas nuevas (solo título, sin datos de detalle), obteniendo cada número con `UPDATE task_code_sequence … RETURNING`. Cada `{ title }` crea uno.
   2. Obtener o crear la entrada de la fecha con `INSERT … ON CONFLICT DO NOTHING` y `SELECT … FOR UPDATE`.
-  3. Bloquear las tareas afectadas en orden de `id` y leer si alguna entrada posterior a `date` las menciona.
-  4. Aplicar cada elemento a su tarea solo si ninguna entrada posterior la menciona: estado; `completed_on` igual a `date` si es `COMPLETED` y `NULL` si no; y los campos de detalle presentes. La invariante de `Task` (RF-24) se comprueba antes de persistir.
-  5. Normalizar competencias con `SkillNormalizer`: `INSERT … ON CONFLICT (user_id, name_key) DO NOTHING` seguido de `SELECT`, `task_skill.position` en el orden de entrada, y borrado de las competencias que se queden sin uso (DM-4).
-  6. Insertar los `entry_item` con `position` 0, 1, 2…
-  7. `COMMIT`. Cualquier fallo, incluido un `CHECK`, deshace todo.
-- **Marcas `changed_*` de cada elemento** (DM-1). Se calculan y guardan ya en este ticket (decisión de la propietaria), comparando el valor del elemento con el de la tarea (modelo de datos §3.9), para que las entradas guardadas antes de E2-3 tengan marcas correctas. E2-3 añade la protección que las lee.
+  3. Bloquear las tareas afectadas en orden de `id`, leer sus valores actuales y si alguna entrada posterior a `date` las menciona.
+  4. Normalizar los nombres de las competencias con `SkillNormalizer` (función pura) y calcular con `EntryMerger.merge`, sin entrada previa, los elementos y sus marcas `changed_*` a partir de los valores leídos en el paso 3.
+  5. Aplicar cada elemento a su tarea solo si ninguna entrada posterior la menciona: estado; `completed_on` igual a `date` si es `COMPLETED` y `NULL` si no; y los campos de detalle presentes. La invariante de `Task` (RF-24) se comprueba antes de persistir.
+  6. Persistir las competencias de las tareas cuyo conjunto cambia: `INSERT … ON CONFLICT (user_id, name_key) DO NOTHING` seguido de `SELECT`, `task_skill.position` en el orden de entrada (reordenar el mismo conjunto no lo reescribe), y borrado de las competencias que se queden sin uso (DM-4).
+  7. Insertar los `entry_item` con `position` 0, 1, 2… y sus marcas.
+  8. `COMMIT`. Cualquier fallo, incluido un `CHECK`, deshace todo.
+- **Marcas `changed_*` de cada elemento** (DM-1). Se calculan y guardan ya en este ticket (decisión de la propietaria), para que las entradas guardadas antes de E2-3 tengan marcas correctas. Las calcula solo `EntryMerger` (arquitectura §5.3), comparando el valor del elemento con el que tenía la tarea **antes de aplicarlo** (modelo de datos §3.9); ni el caso de uso ni los adaptadores las recalculan. Este ticket cubre `merge` en una fecha sin entrada; E2-2 añade la fusión (notas concatenadas y marca «anterior O nueva»), E2-5 añade `replace` para el `PATCH` y E2-3 añade la protección que las lee. Los casos completos están en arquitectura §9.1.
 - **Respuesta:** se arma después del `COMMIT` con los valores actuales de las tareas, sin exponer UUID internos de entradas, tareas ni competencias (DM-2).
 
 _Plan de TDD._
 
-| Nivel                                             | Tests que se escriben primero                                                                                                                                                                                                                                                                                                                                                                           |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Unitario del caso de uso (dobles en memoria)      | Con hoy = 2026-11-22, `date` 2026-11-23 → `ENTRY_DATE_IN_FUTURE` y ningún puerto de escritura llamado; 2026-11-22 → guardado. T-001 dos veces → `DUPLICATE_TASK_IN_ENTRY` con T-001 en el error. Tarea u objetivo no encontrados → `NOT_FOUND`. Tarea nueva → se pide un número a `TaskCodeSequence`. T-009 `COMPLETED` en una entrada del 2026-06-03 guardada el 2026-06-10 → `completedOn` 2026-06-03 |
-| Contrato HTTP (Jest + supertest, PostgreSQL real) | Ejemplo de petición y respuesta del contrato → `200` con esa forma. Sin sesión → `401`. Campo desconocido, `status` inválido o "Nueva tarea…" sin título → `400 VALIDATION_FAILED`. `X-Client-Date` ausente o a ±2 días → `400 CLIENT_DATE_INVALID`. Fecha futura → `422`. Tarea repetida → `422` con `details`. Más de 100 kB → `413`. `text/plain` → `415`                                            |
-| Integración (PostgreSQL real)                     | Con T-001 a T-004 sembradas, la tarea nueva recibe T-005. Dos `PUT` simultáneos con tareas nuevas reciben ID distintos. Un fallo forzado en el tercer elemento deja la base igual que antes (criterio 11). Con `TZ=America/Los_Angeles`, una entrada del 2026-11-22 se guarda y se devuelve como 2026-11-22 (criterio 14)                                                                               |
-| Aislamiento                                       | Con la sesión de `demo2`, referenciar una tarea o un objetivo de `demo` → `404` y nada guardado; la operación se añade al test de `401` de todas las rutas                                                                                                                                                                                                                                              |
+| Nivel                                                         | Tests que se escriben primero                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unitario de dominio (`EntryMerger.merge`, sin entrada previa) | Casos M-01, M-02 y M-07 de arquitectura §9.1: T-002 con resultado "Borrador" y [SQL], elemento con resultado "Latencia reducida un 30 %" y [SQL] → solo `changed_outcome`; tarea nueva con resultado "Borrador" y competencias [] → solo `changed_outcome`; T-002 con [SQL, Python], elemento con [python, SQL] → ninguna marca. Dato ausente → sin marca                                                                                                                                                                                                                             |
+| Unitario del caso de uso (dobles en memoria)                  | Con hoy = 2026-11-22, `date` 2026-11-23 → `ENTRY_DATE_IN_FUTURE` y ningún puerto de escritura llamado; 2026-11-22 → guardado. T-001 dos veces → `DUPLICATE_TASK_IN_ENTRY` con T-001 en el error. Tarea u objetivo no encontrados → `NOT_FOUND`. Tarea nueva → se pide un número a `TaskCodeSequence`. T-009 `COMPLETED` en una entrada del 2026-06-03 guardada el 2026-06-10 → `completedOn` 2026-06-03. Las marcas se piden a `EntryMerger` antes de modificar la tarea: un elemento que cambia el resultado queda con `changed_outcome` aunque la tarea termine con ese mismo valor |
+| Contrato HTTP (Jest + supertest, PostgreSQL real)             | Ejemplo de petición y respuesta del contrato → `200` con esa forma. Sin sesión → `401`. Campo desconocido, `status` inválido o "Nueva tarea…" sin título → `400 VALIDATION_FAILED`. `X-Client-Date` ausente o a ±2 días → `400 CLIENT_DATE_INVALID`. Fecha futura → `422`. Tarea repetida → `422` con `details`. Más de 100 kB → `413`. `text/plain` → `415`                                                                                                                                                                                                                          |
+| Integración (PostgreSQL real)                                 | Con T-001 a T-004 sembradas, la tarea nueva recibe T-005. Dos `PUT` simultáneos con tareas nuevas reciben ID distintos. Un fallo forzado en el tercer elemento deja la base igual que antes (criterio 11). Con `TZ=America/Los_Angeles`, una entrada del 2026-11-22 se guarda y se devuelve como 2026-11-22 (criterio 14). Guardar un resultado distinto deja `changed_outcome = true` y las demás marcas en `false` en `entry_item`; reenviar [python, SQL] sobre [SQL, Python] no cambia `task_skill.position`                                                                      |
+| Aislamiento                                                   | Con la sesión de `demo2`, referenciar una tarea o un objetivo de `demo` → `404` y nada guardado; la operación se añade al test de `401` de todas las rutas                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 El tiempo de respuesta de 1 s del criterio 11 (RNF-2) se mide en el E2E de E2-1.8, no aquí.
 
@@ -754,6 +771,16 @@ _Definition of Done._ El DoD común; tests de componentes de los seis criterios 
 > Documenta 3 de las Pull Requests realizadas durante la ejecución del proyecto
 
 **Pull Request 1**
+
+[#4 — docs: add MVP backlog with user stories and close PRD gaps](https://github.com/beshmo/tfm_ai4devs/pull/4) (rama `feature/backlog-mvp-historias`, fusionada el 22/11/2026)
+
+- **Objetivo**: crear el backlog del MVP y descomponer todas las funcionalidades _must-have_ (F1-F5) y _should-have_ (S1-S2) en historias de usuario con criterios de aceptación.
+- **Cambios principales**:
+  - Nuevo [`docs/backlog/backlog-mvp.md`](docs/backlog/backlog-mvp.md) con 23 historias de usuario agrupadas por épica (un fichero por historia en `docs/backlog/E<n>-.../`), bloqueos transversales, matriz impacto/complejidad y orden priorizado (las dependencias pesan más que las épicas).
+  - Cierre de dos huecos del PRD detectados al redactar las historias, revisados por la propietaria del producto: editar una entrada ya no permite cambiar su fecha (RF-14, necesario para la historia E2-5) y la línea de tiempo de una tarea (RF-21) se ordena explícitamente de más reciente a más antigua (necesario para E4-2).
+  - Corrección de dos incoherencias en `docs/modelo/interfaz.md`: una rama inalcanzable sobre la fecha de finalización (ya eliminada de RF-23/F3) y un comportamiento no aprobado de «clic para deseleccionar una competencia» que no figuraba en RF-13 ni en el alcance.
+  - Documentación de 3 historias principales (E2-1, E6-2, E6-5) en el apartado 5 de este README, enlazando a sus ficheros del backlog.
+- **Verificación**: comprobado que cada historia existe, tiene criterios de aceptación y sus enlaces relativos resuelven; contrastadas las referencias de bloqueos y matriz (R-1, R-3, R-4, R-6) con la sección 8 de `docs/prd/mvp.md`; revisado que no quedan marcadores `[SUPUESTO]`/`<...>` sin intención.
 
 **Pull Request 2**
 
