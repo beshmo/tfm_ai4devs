@@ -52,6 +52,35 @@ describe("error handling and request limits", () => {
     expect(res.body.code).toBe("PAYLOAD_TOO_LARGE");
   });
 
+  it("accepts a JSON body of exactly 100 kB", async () => {
+    const overhead = JSON.stringify({ text: "" }).length;
+    const body = JSON.stringify({ text: "a".repeat(100 * 1024 - overhead) });
+    expect(Buffer.byteLength(body)).toBe(100 * 1024);
+
+    const res = await request(app.getHttpServer())
+      .post("/api/probe")
+      .set("Content-Type", "application/json")
+      .send(body);
+
+    expect(res.status).toBe(201);
+  });
+
+  it("responds 413 for a JSON body one byte over 100 kB", async () => {
+    const overhead = JSON.stringify({ text: "" }).length;
+    const body = JSON.stringify({
+      text: "a".repeat(100 * 1024 - overhead + 1),
+    });
+    expect(Buffer.byteLength(body)).toBe(100 * 1024 + 1);
+
+    const res = await request(app.getHttpServer())
+      .post("/api/probe")
+      .set("Content-Type", "application/json")
+      .send(body);
+
+    expect(res.status).toBe(413);
+    expect(res.body.code).toBe("PAYLOAD_TOO_LARGE");
+  });
+
   it("accepts a JSON body below the limit", async () => {
     const res = await request(app.getHttpServer())
       .post("/api/probe")
