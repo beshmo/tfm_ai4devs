@@ -257,6 +257,20 @@ El workflow [`.github/workflows/images.yml`](.github/workflows/images.yml) se ej
 
 El workflow usa permisos mínimos (`contents: read` por defecto y `packages: write` únicamente en el job que publica), fija las acciones por SHA y **no despliega** nunca en el clúster. Las imágenes se construyen solo desde CI, no se publican a mano. Antes de construir, el pipeline previsto también ejecuta _lint_, tests y `pnpm audit` (ver [`docs/arquitectura.md`](docs/arquitectura.md) §8.3).
 
+#### Imágenes publicadas en GHCR
+
+Cada _merge_ a `main` publica una imagen por componente en `ghcr.io/beshmo/tfm_ai4devs/<componente>` (hoy solo `api`; `web` se añadirá con `apps/web`). La **única etiqueta** es el SHA completo del commit: no existe `latest`, de modo que cada despliegue apunta a una versión concreta y reproducible.
+
+- **Localizar el tag**: es el SHA del commit en `main` que se quiere desplegar (`git rev-parse origin/main`, o la columna _Commits_ de GitHub), o bien el que muestra el job `Publish` de la ejecución de Actions de ese commit. También aparece en la pestaña _Packages_ del repositorio.
+- **Visibilidad**: los paquetes son **públicos**, así que cualquiera puede descargarlos sin iniciar sesión y el clúster no necesita un `imagePullSecret`.
+- **Descargar una imagen**:
+
+  ```bash
+  docker pull ghcr.io/beshmo/tfm_ai4devs/api:<sha>
+  ```
+
+- **Comprobar que cumple las garantías** (usuario sin privilegios, sin fuentes ni herramientas de desarrollo, sin secretos): `apps/api/scripts/check-image.sh ghcr.io/beshmo/tfm_ai4devs/api:<sha>`.
+
 #### Nube: Kubernetes en DOKS
 
 - **Clúster**: DOKS con control plane gestionado, para aprender Kubernetes sin sumar el aprendizaje de montar un clúster a mano. Todo vive en el _namespace_ `diario`.
