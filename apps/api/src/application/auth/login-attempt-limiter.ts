@@ -6,8 +6,20 @@ import type {
 export const MAX_CONSECUTIVE_FAILURES = 3;
 export const LOCKOUT_MS = 15 * 60 * 1000;
 
+/**
+ * `locked`: a real lockout (or a store that cannot take the key).
+ * `in-flight`: failures plus concurrent attempts reach the limit, but no lockout
+ * exists yet, so the caller can retry almost at once.
+ */
 export type LoginAttemptDecision =
-  { blocked: false } | { blocked: true; retryAfterSeconds: number };
+  | { blocked: false }
+  | {
+      blocked: true;
+      reason: "locked" | "in-flight";
+      retryAfterSeconds: number;
+    };
+
+const IN_FLIGHT_RETRY_SECONDS = 1;
 
 const seconds = (ms: number): number => Math.ceil(ms / 1000);
 
@@ -27,6 +39,7 @@ export class LoginAttemptLimiter {
       if (nowMs < record.lockedUntil) {
         return {
           blocked: true,
+          reason: "locked",
           retryAfterSeconds: seconds(record.lockedUntil - nowMs),
         };
       }
@@ -37,7 +50,11 @@ export class LoginAttemptLimiter {
     const failures = record?.failures ?? 0;
     const inFlight = record?.inFlight ?? 0;
     if (failures + inFlight >= MAX_CONSECUTIVE_FAILURES) {
-      return { blocked: true, retryAfterSeconds: seconds(LOCKOUT_MS) };
+      return {
+        blocked: true,
+        reason: "in-flight",
+        retryAfterSeconds: IN_FLIGHT_RETRY_SECONDS,
+      };
     }
 
     const result = this.store.put(
@@ -48,6 +65,7 @@ export class LoginAttemptLimiter {
     if (!result.stored) {
       return {
         blocked: true,
+        reason: "locked",
         retryAfterSeconds: seconds(Math.max(0, result.retryAtMs - nowMs)),
       };
     }

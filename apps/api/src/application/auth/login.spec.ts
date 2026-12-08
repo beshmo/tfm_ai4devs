@@ -139,6 +139,27 @@ describe("Login", () => {
     expect(established).toEqual([]);
   });
 
+  it("rejects an attempt over the in-flight limit without logging a lockout", async () => {
+    await wrong().catch(() => undefined);
+    await wrong().catch(() => undefined);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const verify = hasher.verify.bind(hasher);
+    hasher.verify = async (password, hash) => {
+      await gate;
+      return verify(password, hash);
+    };
+
+    const first = attempt("demo", PASSWORDS.demo);
+    const second = await attempt("demo", PASSWORDS.demo).catch((e) => e);
+    release();
+    await first;
+
+    expect(second).toBeInstanceOf(LoginRateLimitedError);
+    expect(second.retryAfterSeconds).toBe(1);
+    expect(blocked).toEqual([]);
+  });
+
   it("does not block after 2 failures, a success and 2 failures", async () => {
     await wrong().catch(() => undefined);
     await wrong().catch(() => undefined);

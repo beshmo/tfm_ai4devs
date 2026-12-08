@@ -62,6 +62,7 @@ describe("LoginAttemptLimiter", () => {
 
     expect(limiter.check("demo", start)).toEqual({
       blocked: true,
+      reason: "locked",
       retryAfterSeconds: 900,
     });
   });
@@ -71,10 +72,12 @@ describe("LoginAttemptLimiter", () => {
 
     expect(limiter.check("demo", at(5 * MINUTE))).toEqual({
       blocked: true,
+      reason: "locked",
       retryAfterSeconds: 600,
     });
     expect(limiter.check("demo", at(5 * MINUTE + 1))).toEqual({
       blocked: true,
+      reason: "locked",
       retryAfterSeconds: 600,
     });
   });
@@ -85,6 +88,7 @@ describe("LoginAttemptLimiter", () => {
     expect(fail("demo", at(10 * MINUTE)).blocked).toBe(true);
     expect(limiter.check("demo", at(14 * MINUTE))).toEqual({
       blocked: true,
+      reason: "locked",
       retryAfterSeconds: 60,
     });
     expect(limiter.check("demo", at(15 * MINUTE)).blocked).toBe(false);
@@ -125,6 +129,19 @@ describe("LoginAttemptLimiter", () => {
     expect(limiter.check("demo", start).blocked).toBe(true);
   });
 
+  it("rejects for 1 second, not as a lockout, when failures plus in-flight reach 3", () => {
+    fail("demo", start);
+    fail("demo", start);
+    expect(limiter.check("demo", start).blocked).toBe(false);
+
+    expect(limiter.check("demo", start)).toEqual({
+      blocked: true,
+      reason: "in-flight",
+      retryAfterSeconds: 1,
+    });
+    expect(store.records.get("demo")?.lockedUntil).toBeUndefined();
+  });
+
   it("frees an in-flight slot when an attempt is released", () => {
     for (let i = 0; i < 3; i++) limiter.check("demo", start);
     limiter.release("demo");
@@ -146,6 +163,7 @@ describe("LoginAttemptLimiter", () => {
 
     expect(limiter.check("new-user", start)).toEqual({
       blocked: true,
+      reason: "locked",
       retryAfterSeconds: 120,
     });
     expect(store.records.has("new-user")).toBe(false);

@@ -31,12 +31,14 @@ export class Login {
 
     const decision = this.limiter.check(key, now);
     if (decision.blocked) {
-      this.events.loginBlocked({
-        username,
-        clientAddress,
-        at: now,
-        retryAfterSeconds: decision.retryAfterSeconds,
-      });
+      if (decision.reason === "locked") {
+        this.events.loginBlocked({
+          username,
+          clientAddress,
+          at: now,
+          retryAfterSeconds: decision.retryAfterSeconds,
+        });
+      }
       throw new LoginRateLimitedError(decision.retryAfterSeconds);
     }
 
