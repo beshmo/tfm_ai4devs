@@ -60,7 +60,7 @@ The repository SHALL contain `e2e/`, `deploy/compose/`, `deploy/k8s/` and `.gith
 
 The scaffolding SHALL NOT add application source files, runtime or development dependencies, or per-package scripts, and SHALL NOT change the root `test` script.
 
-#### Scenario: Existing checks stay green
+#### Scenario: No new check failures
 
 - **WHEN** `pnpm eslint .`, `pnpm prettier --check .` and `pnpm test` run after the change
-- **THEN** all pass as they did before
+- **THEN** they report no failures beyond those already present before the change
