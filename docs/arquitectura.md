@@ -146,13 +146,13 @@ En consecuencia, `domain/` y `application/` no pueden importar `@nestjs/*`, `@pr
 flowchart TB
     subgraph interface["interface (NestJS)"]
         ctrl["Controllers<br/>auth · entries · tasks · objectives · skills · summary · reports"]
-        guard["SessionGuard · ThrottlerGuard (login)"]
+        guard["SessionGuard"]
         pipe["ZodValidationPipe · ClientDateInterceptor"]
         filter["DomainErrorFilter<br/>(error de dominio → HTTP)"]
     end
 
     subgraph application["application (TS puro)"]
-        uc["Casos de uso<br/>SaveDailyEntry · UpdateEntry · DeleteEntry<br/>UpdateTask · DeleteTask<br/>Create/Update/Archive/Restore/DeleteObjective<br/>SuggestSkills · GetSummary · GeneratePeriodReport<br/>Login · Logout"]
+        uc["Casos de uso<br/>SaveDailyEntry · UpdateEntry · DeleteEntry<br/>UpdateTask · DeleteTask<br/>Create/Update/Archive/Restore/DeleteObjective<br/>SuggestSkills · GetSummary · GeneratePeriodReport<br/>Login · Logout<br/>LoginAttemptLimiter (login)"]
     end
 
     subgraph domain["domain (TS puro)"]
@@ -325,16 +325,16 @@ El PRD fija que "hoy" es la **fecha local del navegador** (RNF-4, supuesto 4.3.3
 
 ### 5.7 Autenticación, sesión y autorización
 
-| Aspecto                 | Diseño                                                                                                                                                                                                                   |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Cuentas                 | Solo las del _seed_ (dos usuarias de prueba, R-6). Contraseñas con hash Argon2id (A02). Sin registro ni recuperación                                                                                                     |
-| Login                   | `POST /api/auth/login`; mensaje de error genérico que no revela si el usuario existe (RF-1); `session.regenerate()` tras autenticar (A07); límite de intentos con `@nestjs/throttler`                                    |
-| Sesión                  | `express-session` + `connect-pg-simple`; cookie `HttpOnly`, `SameSite=Strict`, `Secure` en producción; `rolling: true` con `maxAge` de 30 min, de modo que cada petición reinicia la inactividad (RF-1)                  |
-| Logout                  | `POST /api/auth/logout` destruye la sesión en la base y borra la cookie                                                                                                                                                  |
-| Guard global            | `SessionGuard` exige sesión en todo `/api` salvo `login` y `health`; sin sesión, `401` (RF-2). Un test de contrato recorre todas las rutas registradas y comprueba el `401`                                              |
-| Aislamiento (RF-3, A01) | `userId` se toma solo de la sesión, nunca del cuerpo ni de la URL. Todos los métodos de los puertos lo exigen y todas las consultas filtran por él; un recurso de otra usuaria responde `404`, igual que uno inexistente |
-| CSRF                    | Mismo origen + `SameSite=Strict` + exigencia de `Content-Type: application/json` en las escrituras                                                                                                                       |
-| Errores                 | `DomainErrorFilter` traduce errores de dominio a `400`/`404`/`409`/`422` con un código estable; nunca se exponen trazas en producción (A05). Se registran los fallos de login (A09)                                      |
+| Aspecto                 | Diseño                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cuentas                 | Solo las del _seed_ (dos usuarias de prueba, R-6). Contraseñas con hash Argon2id (A02). Sin registro ni recuperación                                                                                                                                                                                                                                                                                                        |
+| Login                   | `POST /api/auth/login`; mensaje de error genérico que no revela si el usuario existe (RF-1); `session.regenerate()` tras autenticar (A07); límite propio `LoginAttemptLimiter` (en lugar de `@nestjs/throttler`, que cuenta peticiones por ventana y no se reinicia con un éxito), **por `username` normalizado y sin tener en cuenta la IP**: 3 fallos seguidos, que no caducan, bloquean 15 min con `429` y `Retry-After` |
+| Sesión                  | `express-session` + `connect-pg-simple`; cookie `HttpOnly`, `SameSite=Strict`, `Secure` por defecto (desactivable solo con `SESSION_COOKIE_SECURE=false`, que usa `docker compose` por servir en HTTP); `rolling: true` con `maxAge` de 30 min, de modo que cada petición reinicia la inactividad (RF-1)                                                                                                                    |
+| Logout                  | `POST /api/auth/logout` destruye la sesión en la base y borra la cookie                                                                                                                                                                                                                                                                                                                                                     |
+| Guard global            | `SessionGuard` exige sesión en todo `/api` salvo `login` y `health`; sin sesión, `401` (RF-2). Un test de contrato recorre todas las rutas registradas y comprueba el `401`                                                                                                                                                                                                                                                 |
+| Aislamiento (RF-3, A01) | `userId` se toma solo de la sesión, nunca del cuerpo ni de la URL. Todos los métodos de los puertos lo exigen y todas las consultas filtran por él; un recurso de otra usuaria responde `404`, igual que uno inexistente                                                                                                                                                                                                    |
+| CSRF                    | Mismo origen + `SameSite=Strict` + exigencia de `Content-Type: application/json` en las escrituras                                                                                                                                                                                                                                                                                                                          |
+| Errores                 | `DomainErrorFilter` traduce errores de dominio a `400`/`404`/`409`/`422` con un código estable; nunca se exponen trazas en producción (A05). Se registran los fallos de login (A09)                                                                                                                                                                                                                                         |
 
 ### 5.8 Superficie de la API
 
