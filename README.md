@@ -161,7 +161,49 @@ Detalle completo (diagramas de contexto, capas, secuencia, datos, despliegue y C
 
 ### **2.3. Descripción de alto nivel del proyecto y estructura de ficheros**
 
-> Representa la estructura del proyecto y explica brevemente el propósito de las carpetas principales, así como si obedece a algún patrón o arquitectura específica.
+El proyecto es un **monorepo `pnpm`** (sin Nx ni Turborepo) con tres paquetes: la API (`@diario/api`), la web (`@diario/web`) y un paquete de tipos y reglas compartidas (`@diario/shared`). Sigue una **arquitectura limpia (hexagonal) en el backend**: las dependencias apuntan siempre hacia dentro, de modo que el dominio y los casos de uso no importan `@nestjs/*` ni `@prisma/client`; NestJS solo hace de inyección de dependencias que conecta las capas. El frontend se organiza **por funcionalidad** (una carpeta por pestaña). El desarrollo es **guiado por especificaciones** con OpenSpec y por **TDD**.
+
+```text
+/
+├── apps/
+│   ├── api/                      # @diario/api: NestJS + Prisma (Jest + supertest)
+│   │   ├── src/
+│   │   │   ├── domain/           # entidades, value objects, reglas, puertos, errores
+│   │   │   ├── application/      # casos de uso (uno por operación)
+│   │   │   ├── infrastructure/   # Prisma, repositorios, sesión, hashing, reloj
+│   │   │   └── interface/        # controllers, guards, pipes, filtros de error
+│   │   ├── prisma/               # schema.prisma, migraciones, seed idempotente
+│   │   └── test/                 # tests de integración y contrato
+│   └── web/                      # @diario/web: React + Vite (Vitest + Testing Library)
+│       └── src/
+│           ├── app/              # shell, rutas, proveedores, cabecera, sesión
+│           ├── features/         # diary/, tasks/, objectives/, report/
+│           ├── shared/           # componentes comunes (toasts, confirmación, carga)
+│           └── api/              # cliente HTTP y hooks de TanStack Query
+├── packages/
+│   └── shared/                   # @diario/shared
+│       └── src/
+│           ├── kernel/           # TypeScript puro: CalendarDate, Period, TaskStatus
+│           └── contracts/        # esquemas zod de los DTO y tipos inferidos
+├── e2e/                          # Playwright (flujo principal)
+├── deploy/
+│   ├── compose/                  # docker compose (local y revisor)
+│   └── k8s/                      # manifiestos para DOKS
+├── .github/workflows/            # CI: lint, tests, audit, build y push de imágenes
+├── docs/                         # PRD, arquitectura, modelo de datos, API, backlog y ADR
+├── openspec/                     # especificaciones y cambios en curso (OpenSpec)
+└── .claude/, .husky/             # comandos y hooks de Claude Code; hooks de Git
+```
+
+| Carpeta                    | Propósito                                                                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/api`                 | Backend. `domain` y `application` son TypeScript puro; `infrastructure` e `interface` dependen de ellas, nunca al revés                    |
+| `apps/web`                 | Frontend de una sola página con las cuatro pestañas (Diario, Tareas, Objetivos, Informe)                                                   |
+| `packages/shared`          | Código usado por ambos lados. `kernel` es puro y lo puede usar el dominio; `contracts` (zod) solo lo usa la capa de interfaz y el frontend |
+| `e2e`, `deploy`, `.github` | Pruebas de extremo a extremo, despliegue (Compose y Kubernetes) e integración continua                                                     |
+| `docs`, `openspec`         | Documentación en español, decisiones de arquitectura (ADR) y especificaciones de comportamiento del sistema                                |
+
+Una regla de ESLint de límites de importación hace cumplir estas dependencias. Detalle completo en [`docs/arquitectura.md`](docs/arquitectura.md) §4.
 
 ### **2.4. Infraestructura y despliegue**
 
