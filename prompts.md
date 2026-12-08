@@ -100,11 +100,12 @@ Los bloqueos al borrar (hallazgo 7) también tocan md §7.2, pero los he dejado 
 
 ### **2.3. Descripción de alto nivel del proyecto y estructura de ficheros**
 
-**Prompt 1:**
+**Prompt 1:** Crea un plan para el esqueleto de carpetas del monorepo del proyecto "Diario de trabajo",
+siguiendo la sección 4 de docs/arquitectura.md y usa openspec para generar la estructura de carpetas y ficheros iniciales package.json, pnpm-workspace.yaml.
 
-**Prompt 2:**
+**Prompt 2:** /openspec-propose monorepo-structure
 
-**Prompt 3:**
+**Prompt 3:** /openspec-verify-change
 
 ### **2.4. Infraestructura y despliegue**
 
