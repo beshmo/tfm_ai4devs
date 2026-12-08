@@ -45,9 +45,9 @@ Define la base ejecutable de la aplicación web: que se pueda arrancar, construi
 
 ### Requirement: Shared package consumable
 
-`@diario/shared` SHALL poder importarse desde `@diario/web` y `@diario/api` como paquete del workspace, sin duplicar tipos.
+`@diario/shared` SHALL poder importarse desde `@diario/web` como paquete del workspace, sin duplicar tipos. Su uso desde `@diario/api` (CommonJS) queda fuera hasta que una historia lo necesite y se compile `shared` a un formato que la API pueda resolver.
 
 #### Scenario: Import from web
 
 - **WHEN** `apps/web` importa un símbolo exportado por `@diario/shared`
-- **THEN** el typecheck y el build lo resuelven
+- **THEN** el typecheck, el build y las pruebas lo resuelven
