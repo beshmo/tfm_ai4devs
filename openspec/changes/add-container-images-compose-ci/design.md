@@ -31,6 +31,7 @@ Estado actual: los paquetes `@diario/api`, `@diario/web` y `@diario/shared` solo
 
 ## Risks / Trade-offs
 
+- [Entrega por fases] → la imagen `api` y el workflow se entregan primero sin Prisma ni `web`; `prisma generate`, la imagen `web` y la integración en compose se añaden cuando E1-1.2, E1-1.3 y E1-1.6 estén aplicados.
 - [Los Dockerfiles dependen de scaffolding aún inexistente] → el change se aplica tras `scaffold-api-skeleton` (E1-1.1); `web` y compose esperan a E1-1.6, E1-1.2 y E1-1.3. Las tareas empiezan verificando esos requisitos.
 - [Dependencia circular con E1-1.6: su DoD pide `docker compose up`, que necesita el Dockerfile de `web`] → aplicar los grupos 1 a 3 de este change antes de cerrar E1-1.6; el grupo 4 (integración) se hace al final.
 - [`prisma` en dependencias de producción engorda la imagen `api`] → aceptable por simplicidad; se revisa si el tamaño molesta.

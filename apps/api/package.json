@@ -28,5 +28,8 @@
     "test": "jest",
     "test:unit": "jest --selectProjects unit",
     "test:contract": "jest --selectProjects contract"
-  }
+  },
+  "files": [
+    "dist"
+  ]
 }
