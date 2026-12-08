@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"test not yet configured, ignoring\" && exit 0",
+    "test": "pnpm -r --if-present test",
     "prepare": "husky"
   },
   "keywords": [],

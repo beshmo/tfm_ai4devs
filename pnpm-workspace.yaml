@@ -1,3 +1,7 @@
 packages:
   - "apps/*"
   - "packages/*"
+
+# @parcel/watcher is only used by `nest start --watch`; its native build is not needed.
+allowBuilds:
+  "@parcel/watcher": false

@@ -1,0 +1,34 @@
+# Tasks
+
+## 1. Prerrequisitos y base de contexto
+
+- [ ] 1.1 Verificar que `scaffold-api-skeleton` (E1-1.1) está aplicado (`apps/api` con scripts `build`/`start` y `GET /api/health`) y, para `prisma/schema.prisma`, `apps/web` y `nginx.conf`, que E1-1.2 y E1-1.6 lo están; si falta algo, parar y completar ese ticket. Verificación: `pnpm -r build` termina con éxito.
+- [ ] 1.2 Crear `.dockerignore` raíz (`node_modules`, `dist`, `.git`, `e2e`, `docs`, `.env*` salvo `.env.example`). Verificación: `docker build` no envía `.git` ni `node_modules` en el contexto.
+
+## 2. Imagen `api`
+
+- [ ] 2.1 Escribir primero un script de comprobación (`docker run`/`docker history`) que falle: usuario no root, sin `typescript` ni `src/`, sin secretos en `ENV`. Verificación: el script falla sin Dockerfile.
+- [ ] 2.2 Crear `apps/api/Dockerfile` multi-etapa (`deps`, `build`, `prod-deps`, `runtime`) con base fijada y usuario no root. Verificación: `docker build -f apps/api/Dockerfile .` termina y el script de 2.1 pasa.
+- [ ] 2.3 Comprobar que la imagen arranca y responde. Verificación: `docker run` con las variables necesarias y `curl /api/health` devuelve 200.
+
+## 3. Imagen `web`
+
+- [ ] 3.1 Escribir la comprobación que falle: fallback SPA (`/tasks` → 200 con `index.html`), proxy `/api` y ausencia de `node`. Verificación: falla sin imagen.
+- [ ] 3.2 Crear `apps/web/Dockerfile` multi-etapa (build Vite + nginx sin privilegios) que copia el `nginx.conf` de E1-1.6. Verificación: `docker build -f apps/web/Dockerfile .` y las comprobaciones de 3.1 pasan.
+
+## 4. Integración en docker compose
+
+- [ ] 4.1 Añadir al `docker-compose.yml` existente el servicio `migrate-seed` (imagen `api`, `prisma migrate deploy` + seed) y healthchecks de `postgres` y `api`. Verificación: `docker compose config` valida y `migrate-seed` termina con código 0 sobre una base vacía.
+- [ ] 4.2 Añadir los `depends_on` con condiciones (`service_healthy`, `service_completed_successfully`). Verificación: `docker compose up --build` arranca en orden y `web` no arranca hasta que `/api/health` responde 200; con una migración rota, `api` no arranca.
+- [ ] 4.3 Probar la idempotencia. Verificación: un segundo `docker compose up` sobre el volumen sembrado no duplica datos ni falla.
+- [ ] 4.4 Documentar en `CLAUDE.md` los comandos de build de imágenes y el orden de arranque, sin contraseñas. Verificación: los comandos documentados se ejecutan tal cual.
+
+## 5. Workflow de GitHub Actions
+
+- [ ] 5.1 Crear `.github/workflows/images.yml` con matriz `api`/`web`, `permissions: contents: read` por defecto y `packages: write` solo en el job de publicación, build en push/PR y push a GHCR solo en `main` con tag = SHA. Verificación: `actionlint` pasa y un PR construye sin publicar.
+- [ ] 5.2 Verificar la publicación real tras el merge a `main`. Verificación: las imágenes `api:<sha>` y `web:<sha>` aparecen en GHCR y se pueden hacer `docker pull`.
+- [ ] 5.3 Documentar en el README cómo localizar el tag (SHA) y la visibilidad del paquete. Verificación: el comando documentado descarga la imagen.
+
+## Workflow follow-up
+
+- Archivar el change cuando se cumplan los requisitos de revisión del proyecto.
