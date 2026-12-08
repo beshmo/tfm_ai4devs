@@ -27,16 +27,18 @@ Estado actual: `apps/api`, `apps/web` y `packages/shared` solo tienen un `packag
 5. **415:** un middleware/guard global que, si la petición tiene cuerpo (`Content-Length` > 0 o `Transfer-Encoding`), exige `application/json`. Se ejecuta antes del parser para no leer cuerpos ajenos. Alternativa: solo el parser, que ignora otros tipos sin error.
 6. **Límites de capas:** `no-restricted-imports` de ESLint (sin dependencia extra) con `patterns` para `@nestjs/*` y `@prisma/client` sobre `apps/api/src/{domain,application}/**`. `eslint-plugin-boundaries` se evalúa cuando existan los límites de `packages/shared` (arquitectura §5.1); hoy no compensa. La regla se prueba con un test que ejecuta ESLint por API sobre un fichero de ejemplo en memoria.
 7. **Tests:** Jest con `ts-jest` en `apps/api`; unitarios junto al código (`*.spec.ts`) y contrato en `apps/api/test/*.e2e-spec.ts` con supertest. La raíz delega con `pnpm -r test`, de modo que solo falla si falla algún paquete. Los paquetes sin tests (`web`, `shared`) declaran `test` con `--passWithNoTests` o no lo declaran.
-8. **`@diario/shared`:** solo `tsconfig.json` y `exports` vacíos; `api` aún no lo importa. Evita acoplar este change al contenido de `kernel`.
-9. **TDD:** los tests de `health`, `413`, `415`, `404`, `500` y de la regla de lint se escriben primero y se ven fallar (DoD del ticket).
+8. **`@diario/shared` no se toca:** `api` aún no lo importa y un `tsconfig.json` sin ficheros de entrada hace fallar `tsc` (TS18003); se añadirá cuando `kernel` tenga contenido.
+9. **NestJS 11 (CommonJS), no 12:** NestJS 12 se publica solo como ESM y Jest únicamente puede cargarlo en Node 24.9+ (documentación de migración de NestJS); el entorno usa Node 22 y ADR-0001 fija Jest. Se subirá a 12 cuando se adopte Node 24 o se revise el runner de tests.
+10. **TDD:** los tests de `health`, `413`, `415`, `404`, `500` y de la regla de lint se escriben primero y se ven fallar (DoD del ticket).
 
 ## Risks / Trade-offs
 
 - [`pre-commit` ejecuta `pnpm test` y puede volverse lento] → mantener los tests de contrato sin base de datos hasta E1-1.2; revisar si superan unos segundos.
 - [Interacción entre el parser de Nest y el middleware de 415] → cubierta por tests de contrato que prueban cuerpo grande con y sin `Content-Type` correcto.
 - [El `.gitkeep` de capas vacías convive con código nuevo] → se eliminan solo en carpetas que reciban ficheros.
-- [Versiones de NestJS/Jest/ESLint 10 incompatibles entre sí] → fijar versiones al instalar y comprobar `pnpm eslint .` y `pnpm test` antes de dar por cerrada la tarea.
+- [Versiones de NestJS/Jest/ESLint 10 incompatibles entre sí] → NestJS 11 con `ts-jest`; comprobar `pnpm eslint .` y `pnpm test` antes de dar por cerrada la tarea.
+- [`pnpm install` falla con `ERR_PNPM_IGNORED_BUILDS` por `@parcel/watcher`] → declarado `allowBuilds: false` en `pnpm-workspace.yaml`; solo se usa en `nest start --watch`.
 
 ## Open Questions
 
-- Versión mayor de NestJS y runner exacto (`ts-jest` frente a `@swc/jest`): se decide al instalar, según compatibilidad con ESLint 10 y Node 22.
+- Cuándo subir a NestJS 12 (requiere Node 24.9+ o cambiar de runner de tests).

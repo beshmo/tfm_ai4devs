@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-This repository is at its initial stage: there is no application code yet. The monorepo folder skeleton and pnpm workspaces (`@diario/api` in `apps/api`, `@diario/web` in `apps/web`, `@diario/shared` in `packages/shared`, plus `e2e/`, `deploy/` and `.github/workflows/`) exist as specified in `docs/arquitectura.md` §4, but the packages have no dependencies, scripts or source yet (empty folders hold a `.gitkeep`). Tooling (package manager, linting, formatting, git hooks) is already set up — see below. The tech stack has been chosen (see **Tech stack** below and `docs/adr/0001-stack-tecnologico.md`). Once `apps/api` and `apps/web` are scaffolded (E1-1.1, E1-1.6), replace the placeholder `pnpm test` script with the real per-app build/test commands here.
+The repository is at an early stage. The monorepo skeleton and pnpm workspaces (`@diario/api` in `apps/api`, `@diario/web` in `apps/web`, `@diario/shared` in `packages/shared`, plus `e2e/`, `deploy/` and `.github/workflows/`) follow `docs/arquitectura.md` §4. `apps/api` is a NestJS skeleton (E1-1.1): `GET /api/health`, the shared error schema, the 100 kB / JSON-only request limits and the layer folders. `apps/web` and `packages/shared` still have no dependencies, scripts or source (empty folders hold a `.gitkeep`). Tooling (package manager, linting, formatting, git hooks) is set up — see below. The tech stack has been chosen (see **Tech stack** below and `docs/adr/0001-stack-tecnologico.md`). Once `apps/web` is scaffolded (E1-6), add its commands here.
 
 ## Tech stack
 
@@ -22,9 +22,12 @@ Decided in `docs/adr/0001-stack-tecnologico.md` (read it for rationale and alter
 
 - **Package manager**: `pnpm` (lockfile: `pnpm-lock.yaml`). Install with `pnpm install`.
 - **Commands**:
-  - `pnpm test` — runs the test suite (not configured yet; currently a no-op placeholder).
-  - `pnpm eslint .` — lint with ESLint (`eslint.config.mts`).
+  - `pnpm test` — runs `pnpm -r --if-present test`: the real test suites of every workspace that defines a `test` script (today `@diario/api`).
+  - `pnpm --filter @diario/api test` — Jest for `apps/api`: `unit` project (`src/**/*.spec.ts`, `test/**/*.spec.ts`) and `contract` project (`test/**/*.e2e-spec.ts`, supertest). Run one with `pnpm --filter @diario/api test:unit` or `test:contract`.
+  - `pnpm --filter @diario/api build` / `start` / `start:dev` — compile with `nest build`, run `node dist/main.js` (port from `PORT`, default 3000), or watch mode.
+  - `pnpm eslint .` — lint with ESLint (`eslint.config.mts`). It enforces that `apps/api/src/domain` and `apps/api/src/application` never import `@nestjs/*` or `@prisma/client`.
   - `pnpm prettier --write .` — format with Prettier (`.prettierrc.json`, `.prettierignore`).
+- **NestJS version**: `apps/api` uses NestJS 11 (CommonJS). NestJS 12 is ESM-only and Jest can only load it on Node 24.9+; stay on 11 until Node 24 or another test runner is adopted.
 - **Git hooks** (Husky, `.husky/`, installed via the `prepare` script on `pnpm install`):
   - `pre-commit` — runs `pnpm test` then `pnpm lint-staged` (runs `eslint --fix` on staged `*.ts` files and `prettier --write` on staged `*.md` files, per `.lintstagedrc.json`).
   - `commit-msg` — rejects any commit whose message contains a `Co-Authored-By` trailer.
