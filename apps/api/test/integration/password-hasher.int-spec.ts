@@ -41,6 +41,7 @@ describe("Argon2PasswordHasher", () => {
   it("rejects without a hash but still runs a real Argon2id verification", async () => {
     const verify = jest.fn(argon2.verify);
     const hasher = new Argon2PasswordHasher(verify);
+    await hasher.init();
 
     expect(await hasher.verify(newPassword(), null)).toBe(false);
 

@@ -37,7 +37,15 @@ import {
       useFactory: (prisma: PrismaService) => new PrismaUserRepository(prisma),
       inject: [PrismaService],
     },
-    { provide: PASSWORD_HASHER, useFactory: () => new Argon2PasswordHasher() },
+    {
+      provide: PASSWORD_HASHER,
+      // Async factory: Nest waits for it, so a failed `init()` aborts startup.
+      useFactory: async () => {
+        const hasher = new Argon2PasswordHasher();
+        await hasher.init();
+        return hasher;
+      },
+    },
     { provide: CLOCK, useFactory: () => new SystemClock() },
     {
       provide: LOGIN_ATTEMPT_STORE,
