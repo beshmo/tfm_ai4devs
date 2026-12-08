@@ -55,12 +55,3 @@ The repository SHALL contain `e2e/`, `deploy/compose/`, `deploy/k8s/` and `.gith
 
 - **WHEN** a fresh clone is made
 - **THEN** every folder of the tree exists, including those without other content
-
-### Requirement: No application code or dependencies
-
-The scaffolding SHALL NOT add application source files, runtime or development dependencies, or per-package scripts, and SHALL NOT change the root `test` script.
-
-#### Scenario: No new check failures
-
-- **WHEN** `pnpm eslint .`, `pnpm prettier --check .` and `pnpm test` run after the change
-- **THEN** they report no failures beyond those already present before the change
