@@ -21,6 +21,12 @@ const PASSWORDS = { demo: newPassword(), demo2: newPassword() };
 
 class InMemoryUsers implements UserRepository {
   constructor(private readonly users: User[]) {}
+  /** Removes a user and returns a function that puts it back. */
+  remove(id: string): () => void {
+    const index = this.users.findIndex((u) => u.id === id);
+    const [removed] = this.users.splice(index, 1);
+    return () => void this.users.splice(index, 0, removed);
+  }
   async findByUsername(username: string): Promise<User | null> {
     return this.users.find((u) => u.username === username) ?? null;
   }
@@ -153,6 +159,11 @@ describe("auth endpoints", () => {
       "with a 61-character username",
       { username: "u".repeat(61), password: "x" },
     ],
+    ["with a NUL in the username", { username: "x\u0000", password: "y" }],
+    [
+      "with a lone surrogate in the username",
+      { username: "\ud800abc", password: "y" },
+    ],
   ])(
     "rejects a login body %s with 400 and does not count it",
     async (_, body) => {
@@ -235,6 +246,26 @@ describe("auth endpoints", () => {
     expect((await me(cookie)).status).toBe(401);
   });
 
+  it("answers 401 on me and destroys the session when the user no longer exists", async () => {
+    const cookie = cookieOf(await good());
+    expect((await me(cookie)).status).toBe(200);
+    const restore = users.remove("id-demo");
+
+    let first: request.Response;
+    let second: request.Response;
+    try {
+      first = await me(cookie);
+      second = await me(cookie);
+    } finally {
+      restore();
+    }
+
+    expect(first.status).toBe(401);
+    expect(first.body.code).toBe("UNAUTHENTICATED");
+    expect(second.status).toBe(401);
+    expect(second.body.code).toBe("UNAUTHENTICATED");
+  });
+
   it("answers 401 UNAUTHENTICATED on logout without a session", async () => {
     const res = await request(server()).post("/api/auth/logout");
 
@@ -274,6 +305,24 @@ describe("auth endpoints", () => {
       const free = await bad(username);
       expect(free.status).toBe(401);
     });
+  });
+
+  it("answers a concurrent correct login with 200 or a 1-second 429, never a 900-second lockout", async () => {
+    await bad();
+    await bad();
+
+    const results = await Promise.all([good(), good()]);
+
+    expect(results.map((r) => r.status)).toContain(200);
+    for (const res of results) {
+      if (res.status === 429) {
+        expect(res.body.code).toBe("RATE_LIMITED");
+        expect(res.headers["retry-after"]).toBe("1");
+      } else {
+        expect(res.status).toBe(200);
+      }
+    }
+    expect(events.blocked).toEqual([]);
   });
 
   it("lets the right password in after the lockout ends", async () => {
