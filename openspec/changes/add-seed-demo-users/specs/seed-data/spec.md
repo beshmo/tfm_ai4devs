@@ -99,4 +99,4 @@ El repositorio SHALL NOT contener las contraseñas de `demo` ni `demo2` en ning�
 #### Scenario: Tests do not embed passwords
 
 - **WHEN** se revisan los tests del _seed_
-- **THEN** las contraseñas que usan se generan en cada ejecución o vienen del entorno, y no hay ningún literal de contraseña
+- **THEN** las pruebas que ejercitan el _seed_ real (base de datos y proceso) generan sus contraseñas en cada ejecución o las toman del entorno, y ningún fichero contiene la contraseña de `demo` ni la de `demo2`; los valores literales de relleno que solo prueban la validación de la configuración (por ejemplo, `x`) no son contraseñas de ninguna cuenta y se admiten
