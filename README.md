@@ -207,7 +207,86 @@ Una regla de ESLint de límites de importación hace cumplir estas dependencias.
 
 ### **2.4. Infraestructura y despliegue**
 
-> Detalla la infraestructura del proyecto, incluyendo un diagrama en el formato que creas conveniente, y explica el proceso de despliegue que se sigue
+El producto se compone de tres contenedores (`web`, `api` y `postgres`) y se ejecuta de dos formas con **las mismas imágenes**: en local con `docker compose` (también para la persona revisora externa) y en la nube sobre **Kubernetes en DOKS** (DigitalOcean Kubernetes, control plane gestionado). La decisión y sus alternativas están en [ADR-0001](docs/adr/0001-stack-tecnologico.md) y el detalle en [`docs/arquitectura.md`](docs/arquitectura.md) §8.
+
+```mermaid
+flowchart LR
+    dev(["Desarrolladora"]) -- "push / PR" --> gh["GitHub"]
+    gh --> ci["GitHub Actions<br/>build de imágenes"]
+    ci -- "solo main<br/>tag = SHA" --> ghcr[("GHCR<br/>imágenes api y web")]
+
+    subgraph local["Local y revisor: docker compose"]
+        lweb["web (nginx)<br/>:8080"] -- "/api" --> lapi["api (Node)<br/>:3000"]
+        lapi --> lpg[("postgres<br/>volumen pgdata")]
+        lmig["migrate-seed<br/>(una vez)"] --> lpg
+    end
+
+    subgraph doks["Nube: clúster DOKS · namespace diario"]
+        lb["Load Balancer<br/>de DigitalOcean"] --> ing["Ingress<br/>(ingress-nginx, TLS)"]
+        ing -- "/" --> kweb["Deployment web"]
+        ing -- "/api" --> kapi["Deployment api<br/>readiness /api/health"]
+        kapi --> kpg["StatefulSet postgres<br/>+ PVC (Block Storage)"]
+        job["Job migrate-seed"] --> kpg
+    end
+
+    ghcr -. "docker compose up" .-> local
+    ghcr -. "pull" .-> doks
+    dev -. "kubectl apply (manual)" .-> doks
+```
+
+#### Contenedores
+
+| Contenedor | Imagen                                                        | Notas                                                                                                        |
+| ---------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `api`      | Build **multi-etapa** (`apps/api/Dockerfile`), Node 22 _slim_ | Imagen final solo con `dist/` y dependencias de producción, usuario `node` sin privilegios, sin secretos     |
+| `web`      | Build **multi-etapa**, estáticos de Vite servidos por nginx   | nginx sin privilegios que sirve la SPA y reenvía `/api` a `api`, de modo que el navegador ve un único origen |
+| `postgres` | Imagen oficial de PostgreSQL                                  | Único contenedor con estado: volumen en compose, `StatefulSet` con `PersistentVolumeClaim` en Kubernetes     |
+
+Las imágenes se construyen siempre con el **contexto en la raíz del monorepo** (`docker build -f apps/api/Dockerfile .`), y el script `apps/api/scripts/check-image.sh` comprueba que la imagen final no corre como _root_, no contiene fuentes ni herramientas de desarrollo y no lleva secretos en `ENV` ni en su historial.
+
+#### Entorno local y revisor externo (`docker compose`)
+
+`docker compose up` levanta `postgres`, un servicio de arranque `migrate-seed` (ejecuta `prisma migrate deploy` y el _seed_ idempotente) y, cuando este termina bien y `postgres` está sano, `api` y `web`. Solo `web` publica un puerto en el _host_ (`http://localhost:8080`); la base de datos no es accesible desde fuera. La configuración sale de un `.env` creado a partir de `.env.example`, que solo contiene las claves y ninguna contraseña. Las contraseñas de las dos cuentas de prueba (`demo` y `demo2`) se pasan por las variables `SEED_USER1_PASSWORD` y `SEED_USER2_PASSWORD` y nunca se guardan en el repositorio.
+
+#### Integración continua
+
+El workflow [`.github/workflows/images.yml`](.github/workflows/images.yml) se ejecuta en cada _push_ y _pull request_:
+
+1. Construye las imágenes de cada componente (el job `build`, sin publicar nada).
+2. Solo en `main`, inicia sesión en **GHCR** con el `GITHUB_TOKEN` y publica cada imagen con el **SHA del commit** como etiqueta (el job `publish`).
+
+El workflow usa permisos mínimos (`contents: read` por defecto y `packages: write` únicamente en el job que publica), fija las acciones por SHA y **no despliega** nunca en el clúster. Las imágenes se construyen solo desde CI, no se publican a mano. Antes de construir, el pipeline previsto también ejecuta _lint_, tests y `pnpm audit` (ver [`docs/arquitectura.md`](docs/arquitectura.md) §8.3).
+
+#### Nube: Kubernetes en DOKS
+
+- **Clúster**: DOKS con control plane gestionado, para aprender Kubernetes sin sumar el aprendizaje de montar un clúster a mano. Todo vive en el _namespace_ `diario`.
+- **Aplicación**: `api` y `web` son `Deployment` sin estado de una réplica cada uno (suficiente para una usuaria). `api` tiene _readiness probe_ sobre `GET /api/health`.
+- **Base de datos**: PostgreSQL dentro del clúster como `StatefulSet` de una réplica con `PersistentVolumeClaim` sobre DigitalOcean Block Storage. Es una decisión explícita para practicar el ciclo de vida de un `StatefulSet`; como los datos son semilla ficticia, el _seed_ idempotente permite regenerarlos si se pierde el volumen.
+- **Entrada**: un `Ingress` (ingress-nginx) detrás de un _Load Balancer_ de DigitalOcean con TLS. El Ingress enruta `/` a `web` y `/api` a `api`; en el clúster el nginx de `web` solo sirve estáticos.
+- **Migraciones y _seed_**: un `Job` `migrate-seed` ejecuta `prisma migrate deploy` y el _seed_ y se lanza a mano en cada despliegue.
+- **Secretos**: `DATABASE_URL`, `SESSION_SECRET` y las contraseñas del _seed_ viven en un `Secret` creado a mano en el clúster, nunca en el repositorio; la configuración no sensible va en un `ConfigMap`.
+
+#### Proceso de despliegue a DOKS
+
+El despliegue es **manual** (`kubectl apply`), por decisión explícita de la propietaria del proyecto: CI deja las imágenes publicadas y la persona que despliega decide cuándo.
+
+1. Hacer _merge_ a `main`; CI publica `api:<sha>` y `web:<sha>` en GHCR. El `<sha>` es el del commit que se quiere desplegar.
+2. Conectar `kubectl` al clúster con la configuración que descarga `doctl kubernetes cluster kubeconfig save <clúster>`.
+3. Crear el _namespace_ y el `Secret` con los valores reales, fuera del repositorio.
+4. Aplicar los manifiestos de `deploy/k8s/` con la etiqueta de imagen elegida: `kubectl apply -f deploy/k8s/`.
+5. Lanzar el `Job` `migrate-seed` y esperar a que termine: `kubectl -n diario wait --for=condition=complete job/migrate-seed`.
+6. Comprobar el estado (`kubectl -n diario rollout status deployment/api`) y abrir la URL pública.
+
+#### Estado actual
+
+| Pieza                                                        | Estado                                                                                        |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| Imagen `api` multi-etapa y su script de comprobación         | Hecha                                                                                         |
+| Workflow de CI que construye y publica imágenes (solo `api`) | Hecho; se amplía a `web` cuando exista `apps/web`                                             |
+| Imagen `web`, `docker compose` completo y `migrate-seed`     | Pendiente, depende del esqueleto de `web` y de Prisma con su _seed_ (E1-1.2, E1-1.3 y E1-1.6) |
+| Manifiestos de `deploy/k8s/` y primer despliegue en DOKS     | Pendiente, fuera del backlog de historias (cambio de OpenSpec de plataforma propio)           |
+
+Los pasos del proceso de despliegue describen el procedimiento previsto y se ajustarán cuando existan los manifiestos.
 
 ### **2.5. Seguridad**
 
