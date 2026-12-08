@@ -19,7 +19,7 @@
 
 ## 4. Integración en docker compose
 
-- [ ] 4.1 Añadir al `docker-compose.yml` existente el servicio `migrate-seed` (imagen `api`, `prisma migrate deploy` + seed) y healthchecks de `postgres` y `api`. Verificación: `docker compose config` valida y `migrate-seed` termina con código 0 sobre una base vacía.
+- [ ] 4.1 Añadir al `docker-compose.yml` existente el servicio `migrate-seed` (imagen `api`, `prisma migrate deploy` + seed) y healthchecks de `postgres` y `api`. Verificación: `docker compose config` valida y `migrate-seed` termina con código 0 sobre una base vacía. Nota: el Dockerfile de `api` ya ejecuta `prisma generate` en la etapa `build` (E1-1.2); cuando `src/` use `@prisma/client`, la etapa `runtime` debe incluir el cliente generado (hoy `prod-deps` no lo copia).
 - [ ] 4.2 Añadir los `depends_on` con condiciones (`service_healthy`, `service_completed_successfully`). Verificación: `docker compose up --build` arranca en orden y `web` no arranca hasta que `/api/health` responde 200; con una migración rota, `api` no arranca.
 - [ ] 4.3 Probar la idempotencia. Verificación: un segundo `docker compose up` sobre el volumen sembrado no duplica datos ni falla.
 - [ ] 4.4 Documentar en `CLAUDE.md` los comandos de build de imágenes y el orden de arranque, sin contraseñas. Verificación: los comandos documentados se ejecutan tal cual.
