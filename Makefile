@@ -15,7 +15,7 @@ IMAGE_TAG     ?= $(GIT_SHA)
 
 .PHONY: help install ci format format-check lint typecheck validate \
         build test test-unit test-contract test-integration test-all \
-        db-up db-down db-generate db-migrate db-migrate-dev \
+        db-up db-down db-generate db-migrate db-migrate-dev db-seed \
         image image-check start start-dev clean
 
 help: ## Show this help
@@ -85,6 +85,9 @@ db-migrate: ## Apply pending migrations
 
 db-migrate-dev: ## Create/apply a development migration
 	$(PNPM) --filter $(API) db:migrate:dev
+
+db-seed: ## Seed demo users (needs SEED_USER1_PASSWORD and SEED_USER2_PASSWORD in the environment)
+	$(PNPM) --filter $(API) db:seed
 
 ## --- Container images ----------------------------------------------------
 
