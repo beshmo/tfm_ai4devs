@@ -42,6 +42,18 @@ describe("LoggerAuthEventLog", () => {
     expect(lines[0]).not.toMatch(/[\r\n]/);
   });
 
+  it("replaces U+2028, U+2029 and other control characters in the username", () => {
+    log.loginFailed({
+      username: "a\u2028b\u2029c\u0085d\u007fe",
+      clientAddress: "10.0.0.1",
+      at,
+    });
+
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).not.toMatch(/[\r\n\u2028\u2029\u0085\u007f]/);
+    expect(lines[0]).toContain('username="a_b_c_d_e"');
+  });
+
   it("cuts the username at 60 characters", () => {
     log.loginFailed({
       username: "u".repeat(100),

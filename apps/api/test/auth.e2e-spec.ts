@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { INestApplication } from "@nestjs/common";
 import * as argon2 from "argon2";
 import request from "supertest";
+import { LoggerAuthEventLog } from "../src/infrastructure/auth/logger-auth-event-log";
 import type { User } from "../src/domain/user/user";
 import type { UserRepository } from "../src/domain/user/user-repository";
 import {
@@ -41,7 +42,7 @@ describe("auth endpoints", () => {
   let current: number;
   let events: { failed: unknown[]; blocked: unknown[] };
 
-  const setUp = async (secure = false) => {
+  const setUp = async (secure = false, eventLog?: unknown) => {
     current = Date.parse("2026-01-01T10:00:00.000Z");
     events = { failed: [], blocked: [] };
     app = await createTestApp(
@@ -50,7 +51,7 @@ describe("auth endpoints", () => {
         [CLOCK, { now: () => new Date(current) }],
         [
           AUTH_EVENT_LOG,
-          {
+          eventLog ?? {
             loginFailed: (e: unknown) => events.failed.push(e),
             loginBlocked: (e: unknown) => events.blocked.push(e),
           },
@@ -154,16 +155,20 @@ describe("auth endpoints", () => {
 
   it.each([
     ["without password", { username: "demo" }],
-    ["with an extra property", { username: "demo", password: "x", extra: 1 }],
+    [
+      "with an extra property",
+      { username: "demo", password: "pw-9Zq", extra: 1 },
+    ],
     [
       "with a 61-character username",
-      { username: "u".repeat(61), password: "x" },
+      { username: "u".repeat(61), password: "pw-9Zq" },
     ],
     ["with a NUL in the username", { username: "x\u0000", password: "y" }],
     [
       "with a lone surrogate in the username",
       { username: "\ud800abc", password: "y" },
     ],
+    ["with a NUL in the password", { username: "demo", password: "p\u0000q" }],
   ])(
     "rejects a login body %s with 400 and does not count it",
     async (_, body) => {
@@ -172,6 +177,10 @@ describe("auth endpoints", () => {
       expect(res.status).toBe(400);
       expect(res.body.code).toBe("VALIDATION_FAILED");
       expect(Array.isArray(res.body.details)).toBe(true);
+      const echoed = JSON.stringify(res.body);
+      const sent = body as { username?: string; password?: string };
+      if (sent.username) expect(echoed).not.toContain(sent.username);
+      if (sent.password) expect(echoed).not.toContain(sent.password);
       expect(events.failed).toEqual([]);
 
       for (let i = 0; i < 3; i++) await login(body);
@@ -390,5 +399,21 @@ describe("auth endpoints", () => {
     expect(events.failed).toHaveLength(3);
     expect(events.blocked).toHaveLength(1);
     expect(JSON.stringify(events)).not.toContain(password);
+  });
+
+  it("keeps a username with U+2028 and U+2029 on a single log line", async () => {
+    await app.close();
+    const lines: string[] = [];
+    await setUp(false, new LoggerAuthEventLog({ warn: (m) => lines.push(m) }));
+
+    const res = await login({
+      username: "evil\u2028event=forged\u2029x",
+      password: "wrong-password",
+    });
+
+    expect(res.status).toBe(401);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).not.toMatch(/[\r\n\u2028\u2029]/);
+    expect(lines[0]).toContain('username="evil_event=forged_x"');
   });
 });

@@ -217,8 +217,13 @@ Cada login con credenciales inválidas y cada intento rechazado por bloqueo SHAL
 
 #### Scenario: Log injection is neutralised
 
-- **WHEN** el `username` enviado contiene saltos de línea
-- **THEN** la entrada de registro ocupa una sola línea
+- **WHEN** el adaptador de registro recibe un `username` o una dirección con saltos de línea u otros caracteres de control (defensa en profundidad: la validación ya rechaza `\p{Cc}` en `username`)
+- **THEN** la entrada ocupa una sola línea y el valor va entre comillas
+
+#### Scenario: Line separators that pass validation are neutralised
+
+- **WHEN** se hace un login con un `username` que contiene U+2028 o U+2029 (no son `\p{Cc}`, así que superan la validación)
+- **THEN** la respuesta es `401` y la entrada de registro ocupa una sola línea sin esos separadores
 
 ### Requirement: Logout destroys the session
 
