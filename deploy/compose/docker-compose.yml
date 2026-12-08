@@ -15,6 +15,24 @@ services:
       timeout: 3s
       retries: 10
 
+  migrate-seed:
+    # Same image as `api`, run once: migrations first, then the idempotent seed.
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    command:
+      - sh
+      - -c
+      - ./node_modules/.bin/prisma migrate deploy && ./node_modules/.bin/tsx prisma/seed.ts
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:?set POSTGRES_USER in .env}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:?set POSTGRES_DB in .env}
+      SEED_USER1_PASSWORD: ${SEED_USER1_PASSWORD:?set SEED_USER1_PASSWORD in .env}
+      SEED_USER2_PASSWORD: ${SEED_USER2_PASSWORD:?set SEED_USER2_PASSWORD in .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
   api:
     build:
       context: ../..
@@ -28,6 +46,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      migrate-seed:
+        condition: service_completed_successfully
     healthcheck:
       test:
         [
