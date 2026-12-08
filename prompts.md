@@ -109,11 +109,11 @@ siguiendo la sección 4 de docs/arquitectura.md y usa openspec para generar la e
 
 ### **2.4. Infraestructura y despliegue**
 
-**Prompt 1:**
+**Prompt 1:** Prepara un plan para documentar la infraestructura y despliegue en DOKS: manifiestos de Kubernetes en deploy/k8s y procedimiento de despliegue manual, y utiliza openspec para generar el cambio con la estructura base.
 
-**Prompt 2:**
+**Prompt 2:** /openspec-propose add-container-images-compose-ci
 
-**Prompt 3:**
+**Prompt 3:** /openspec-verify-change
 
 ### **2.5. Seguridad**
 
