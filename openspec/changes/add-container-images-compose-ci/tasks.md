@@ -14,8 +14,8 @@
 
 ## 3. Imagen `web`
 
-- [ ] 3.1 Escribir la comprobación que falle: fallback SPA (`/tasks` → 200 con `index.html`), proxy `/api` y ausencia de `node`. Verificación: falla sin imagen.
-- [ ] 3.2 Crear `apps/web/Dockerfile` multi-etapa (build Vite + nginx sin privilegios) que copia el `nginx.conf` de E1-1.6. Verificación: `docker build -f apps/web/Dockerfile .` y las comprobaciones de 3.1 pasan.
+- [x] 3.1 Escribir la comprobación que falle: fallback SPA (`/tasks` → 200 con `index.html`), proxy `/api` y ausencia de `node`. Verificación: falla sin imagen.
+- [x] 3.2 Crear `apps/web/Dockerfile` multi-etapa (build Vite + nginx sin privilegios) que copia el `nginx.conf` de E1-1.6. Verificación: `docker build -f apps/web/Dockerfile .` y las comprobaciones de 3.1 pasan.
 
 ## 4. Integración en docker compose
 

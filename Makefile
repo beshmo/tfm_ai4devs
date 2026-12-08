@@ -6,6 +6,8 @@ SHELL := /bin/bash
 
 PNPM          ?= pnpm
 API           := @diario/api
+WEB           := @diario/web
+SHARED        := @diario/shared
 COMPOSE_FILE  := deploy/compose/docker-compose.yml
 COMPOSE       := docker compose --env-file .env -f $(COMPOSE_FILE)
 REGISTRY      ?= ghcr.io
@@ -16,7 +18,7 @@ IMAGE_TAG     ?= $(GIT_SHA)
 .PHONY: help install ci format format-check lint typecheck validate \
         build test test-unit test-contract test-integration test-all \
         db-up db-down db-generate db-migrate db-migrate-dev db-seed \
-        image image-check start start-dev clean
+        image image-check start start-dev start-web compose-up compose-down clean
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z_-]+:.*?## / {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -37,21 +39,27 @@ format-check: ## Check formatting without writing
 lint: ## Lint with ESLint
 	$(PNPM) eslint .
 
-typecheck: db-generate ## Type-check the API without emitting files
+typecheck: db-generate ## Type-check API, web and shared without emitting files
 	$(PNPM) --filter $(API) exec tsc --noEmit -p tsconfig.json
+	$(PNPM) --filter $(SHARED) typecheck
+	$(PNPM) --filter $(WEB) typecheck
 
 validate: format-check lint typecheck ## Run every static validation
 
 ## --- Build ---------------------------------------------------------------
 
-build: db-generate ## Compile the API (nest build)
+build: db-generate ## Compile the API (nest build) and build the web app (Vite)
 	$(PNPM) --filter $(API) build
+	$(PNPM) --filter $(WEB) build
 
 start: ## Run the compiled API (needs `make build`)
 	$(PNPM) --filter $(API) start
 
 start-dev: ## Run the API in watch mode
 	$(PNPM) --filter $(API) start:dev
+
+start-web: ## Run the web dev server (proxies /api to localhost:3000)
+	$(PNPM) --filter $(WEB) dev
 
 ## --- Tests ---------------------------------------------------------------
 
@@ -70,6 +78,12 @@ test-integration: db-up ## Integration tests against real PostgreSQL
 test-all: test test-integration ## Every test suite
 
 ## --- Database ------------------------------------------------------------
+
+compose-up: ## Build and start postgres, api and web (SPA + API on http://localhost:8080)
+	$(COMPOSE) up --build -d postgres api web
+
+compose-down: ## Stop the compose services (keeps the data volume)
+	$(COMPOSE) down
 
 db-up: ## Start local PostgreSQL and wait until it is healthy
 	$(COMPOSE) up -d --wait postgres
