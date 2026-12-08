@@ -27,8 +27,8 @@
 ## 5. Workflow de GitHub Actions
 
 - [x] 5.1 Crear `.github/workflows/images.yml` con matriz `api`/`web` (hasta E1-1.6 la matriz contiene solo `api`; `web` se añade entonces), `permissions: contents: read` por defecto y `packages: write` solo en el job de publicación, build en push/PR y push a GHCR solo en `main` con tag = SHA. Verificación: `actionlint` pasa y un PR construye sin publicar.
-- [ ] 5.2 Verificar la publicación real tras el merge a `main`. Verificación: las imágenes `api:<sha>` y `web:<sha>` aparecen en GHCR y se pueden hacer `docker pull`.
-- [ ] 5.3 Documentar en el README cómo localizar el tag (SHA) y la visibilidad del paquete. Verificación: el comando documentado descarga la imagen.
+- [x] 5.2 Verificar la publicación real tras el merge a `main`. Verificación: las imágenes `api:<sha>` y `web:<sha>` aparecen en GHCR y se pueden hacer `docker pull`.
+- [x] 5.3 Documentar en el README cómo localizar el tag (SHA) y la visibilidad del paquete. Verificación: el comando documentado descarga la imagen.
 
 ## Workflow follow-up
 
