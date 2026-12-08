@@ -2,18 +2,9 @@
 
 ## Purpose
 
-Permite a cualquier persona, incluida la revisora externa, levantar el producto completo en local con un único comando y datos de prueba reproducibles.
+Garantiza el orden de arranque del entorno `docker compose`: la base de datos migrada y sembrada antes de la API, y la web solo cuando la API está sana.
 
 ## ADDED Requirements
-
-### Requirement: One-command startup
-
-El repositorio SHALL incluir `deploy/compose/docker-compose.yml` que levante `postgres`, `api` y `web` con `docker compose up`.
-
-#### Scenario: Fresh start
-
-- **WHEN** se ejecuta `docker compose up --build` con un `.env` completo en un clon limpio
-- **THEN** la aplicación responde en `http://localhost:8080` y `GET /api/health` devuelve 200
 
 ### Requirement: Migrations and seed before traffic
 
@@ -29,25 +20,21 @@ Un servicio de arranque SHALL ejecutar las migraciones y el seed idempotente, y 
 - **WHEN** se vuelve a ejecutar `docker compose up` sobre un volumen ya sembrado
 - **THEN** el seed no duplica datos ni falla
 
-### Requirement: Configuration from environment
+#### Scenario: Failed migration blocks the API
 
-La configuración SHALL provenir de un `.env` basado en `.env.example`, que contiene solo claves con valores vacíos y ninguna contraseña real.
+- **WHEN** `migrate-seed` termina con un código distinto de 0
+- **THEN** `api` no arranca y `docker compose up` informa del fallo
 
-#### Scenario: Template has no values
+### Requirement: Health-gated startup
 
-- **WHEN** se lee `.env.example`
-- **THEN** todas las claves sensibles (`DATABASE_URL`, `SESSION_SECRET`, `SEED_USER1_PASSWORD`, `SEED_USER2_PASSWORD`) están vacías
+`postgres` y `api` SHALL declarar healthchecks, y cada servicio SHALL esperar a que su dependencia esté sana antes de arrancar.
 
-#### Scenario: Missing variable
+#### Scenario: Web waits for a healthy API
 
-- **WHEN** falta una variable obligatoria en `.env`
-- **THEN** compose o el servicio falla al arrancar con un mensaje que nombra la variable
+- **WHEN** se levanta el entorno completo
+- **THEN** `web` no arranca hasta que `GET /api/health` de `api` responde 200
 
-### Requirement: Database not exposed to the host
+#### Scenario: Migration waits for the database
 
-El servicio `postgres` SHALL NOT publicar puertos en el host y SHALL persistir los datos en un volumen con nombre.
-
-#### Scenario: Only web is published
-
-- **WHEN** se ejecuta `docker compose ps` con el entorno levantado
-- **THEN** solo `web` publica un puerto en el host
+- **WHEN** `postgres` aún no acepta conexiones
+- **THEN** `migrate-seed` espera a que su healthcheck pase antes de ejecutarse

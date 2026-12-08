@@ -49,7 +49,7 @@ Las imágenes SHALL NOT contener secretos ni contraseñas del seed; toda la conf
 
 ### Requirement: Single origin for the browser
 
-La imagen `web` SHALL servir la SPA con fallback a `index.html` y reenviar `/api` a `api`, de modo que el navegador use un único origen.
+La imagen `web` SHALL incluir el `nginx.conf` de `apps/web`, que sirve la SPA con fallback a `index.html` y reenvía `/api` a `api`, de modo que el navegador use un único origen.
 
 #### Scenario: SPA route fallback
 

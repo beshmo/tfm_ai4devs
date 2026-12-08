@@ -2,7 +2,7 @@
 
 ## 1. Prerrequisitos y base de contexto
 
-- [ ] 1.1 Verificar que `apps/api` y `apps/web` tienen scripts `build`/`start`, `prisma/schema.prisma` y `GET /api/health`; si falta algo, parar y completar E1-1.1/E1-1.6. Verificación: `pnpm -r build` termina con éxito.
+- [ ] 1.1 Verificar que `scaffold-api-skeleton` (E1-1.1) está aplicado (`apps/api` con scripts `build`/`start` y `GET /api/health`) y, para `prisma/schema.prisma`, `apps/web` y `nginx.conf`, que E1-1.2 y E1-1.6 lo están; si falta algo, parar y completar ese ticket. Verificación: `pnpm -r build` termina con éxito.
 - [ ] 1.2 Crear `.dockerignore` raíz (`node_modules`, `dist`, `.git`, `e2e`, `docs`, `.env*` salvo `.env.example`). Verificación: `docker build` no envía `.git` ni `node_modules` en el contexto.
 
 ## 2. Imagen `api`
@@ -14,14 +14,14 @@
 ## 3. Imagen `web`
 
 - [ ] 3.1 Escribir la comprobación que falle: fallback SPA (`/tasks` → 200 con `index.html`), proxy `/api` y ausencia de `node`. Verificación: falla sin imagen.
-- [ ] 3.2 Crear `apps/web/nginx.conf` y `apps/web/Dockerfile` multi-etapa (build Vite + nginx sin privilegios). Verificación: `docker build -f apps/web/Dockerfile .` y las comprobaciones de 3.1 pasan.
+- [ ] 3.2 Crear `apps/web/Dockerfile` multi-etapa (build Vite + nginx sin privilegios) que copia el `nginx.conf` de E1-1.6. Verificación: `docker build -f apps/web/Dockerfile .` y las comprobaciones de 3.1 pasan.
 
-## 4. docker compose
+## 4. Integración en docker compose
 
-- [ ] 4.1 Crear `.env.example` con claves vacías (`DATABASE_URL`, `SESSION_SECRET`, `POSTGRES_*`, `SEED_USER1_PASSWORD`, `SEED_USER2_PASSWORD`), sin ningún valor real. Verificación: `grep` confirma que no hay valores asignados.
-- [ ] 4.2 Crear `deploy/compose/docker-compose.yml` con `postgres` (healthcheck, volumen, sin puertos), `migrate-seed`, `api` y `web` (único puerto 8080), con `${VAR:?}` en las variables obligatorias. Verificación: `docker compose config` valida y falla con un mensaje claro si falta una variable.
-- [ ] 4.3 Probar el arranque completo y la idempotencia. Verificación: `docker compose up --build` deja `http://localhost:8080` operativo, y un segundo `up` sobre el volumen existente no duplica el seed.
-- [ ] 4.4 Documentar en el README (español) el arranque con compose y en `CLAUDE.md` los comandos de build/compose, sin contraseñas. Verificación: seguir el README desde un clon limpio funciona.
+- [ ] 4.1 Añadir al `docker-compose.yml` existente el servicio `migrate-seed` (imagen `api`, `prisma migrate deploy` + seed) y healthchecks de `postgres` y `api`. Verificación: `docker compose config` valida y `migrate-seed` termina con código 0 sobre una base vacía.
+- [ ] 4.2 Añadir los `depends_on` con condiciones (`service_healthy`, `service_completed_successfully`). Verificación: `docker compose up --build` arranca en orden y `web` no arranca hasta que `/api/health` responde 200; con una migración rota, `api` no arranca.
+- [ ] 4.3 Probar la idempotencia. Verificación: un segundo `docker compose up` sobre el volumen sembrado no duplica datos ni falla.
+- [ ] 4.4 Documentar en `CLAUDE.md` los comandos de build de imágenes y el orden de arranque, sin contraseñas. Verificación: los comandos documentados se ejecutan tal cual.
 
 ## 5. Workflow de GitHub Actions
 
