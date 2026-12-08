@@ -8,21 +8,26 @@
     "@nestjs/platform-express": "^11.2.12",
     "@prisma/client": "^6.19.3",
     "argon2": "^0.45.2",
+    "connect-pg-simple": "^10.0.0",
+    "express-session": "^1.19.0",
+    "pg": "^8.23.1",
     "prisma": "^6.19.3",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.15",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.24",
     "@nestjs/testing": "^11.2.12",
+    "@types/connect-pg-simple": "^7.0.3",
     "@types/express": "^5.0.6",
+    "@types/express-session": "^1.19.0",
     "@types/jest": "^30.0.0",
     "@types/node": "^22.20.7",
     "@types/pg": "^8.23.1",
     "@types/supertest": "^7.2.1",
     "jest": "^30.5.2",
-    "pg": "^8.23.1",
     "supertest": "^7.3.2",
     "ts-jest": "^29.4.15",
     "typescript": "^6.0.3"
