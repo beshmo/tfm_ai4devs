@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-This repository is at its initial stage: there is no application code yet (only `LICENSE` (GPL-3.0), `docs/`, and `openspec/`). Tooling (package manager, linting, formatting, git hooks) is already set up — see below. The tech stack has been chosen (see **Tech stack** below and `docs/adr/0001-stack-tecnologico.md`), but the monorepo is not yet scaffolded. Once `apps/api` and `apps/web` exist, replace the placeholder `pnpm test` script with the real per-app build/test commands here.
+This repository is at its initial stage: there is no application code yet. The monorepo folder skeleton and pnpm workspaces (`@diario/api` in `apps/api`, `@diario/web` in `apps/web`, `@diario/shared` in `packages/shared`, plus `e2e/`, `deploy/` and `.github/workflows/`) exist as specified in `docs/arquitectura.md` §4, but the packages have no dependencies, scripts or source yet (empty folders hold a `.gitkeep`). Tooling (package manager, linting, formatting, git hooks) is already set up — see below. The tech stack has been chosen (see **Tech stack** below and `docs/adr/0001-stack-tecnologico.md`). Once `apps/api` and `apps/web` are scaffolded (E1-1.1, E1-1.6), replace the placeholder `pnpm test` script with the real per-app build/test commands here.
 
 ## Tech stack
 
