@@ -277,7 +277,7 @@ El [`Makefile`](Makefile) de la raíz agrupa las tareas habituales para que en l
 
 #### Imágenes publicadas en GHCR
 
-Cada _merge_ a `main` publica una imagen por componente en `ghcr.io/beshmo/tfm_ai4devs/<componente>` (hoy solo `api`; `web` se añadirá con `apps/web`). La **única etiqueta** es el SHA completo del commit: no existe `latest`, de modo que cada despliegue apunta a una versión concreta y reproducible.
+Cada _merge_ a `main` publica una imagen por componente en `ghcr.io/beshmo/tfm_ai4devs/<componente>` (`api` y `web`). La **única etiqueta** es el SHA completo del commit: no existe `latest`, de modo que cada despliegue apunta a una versión concreta y reproducible.
 
 - **Localizar el tag**: es el SHA del commit en `main` que se quiere desplegar (`git rev-parse origin/main`, o la columna _Commits_ de GitHub), o bien el que muestra el job `Publish` de la ejecución de Actions de ese commit. También aparece en la pestaña _Packages_ del repositorio.
 - **Visibilidad**: los paquetes son **públicos**, así que cualquiera puede descargarlos sin iniciar sesión y el clúster no necesita un `imagePullSecret`.
@@ -285,9 +285,10 @@ Cada _merge_ a `main` publica una imagen por componente en `ghcr.io/beshmo/tfm_a
 
   ```bash
   docker pull ghcr.io/beshmo/tfm_ai4devs/api:<sha>
+  docker pull ghcr.io/beshmo/tfm_ai4devs/web:<sha>
   ```
 
-- **Comprobar que cumple las garantías** (usuario sin privilegios, sin fuentes ni herramientas de desarrollo, sin secretos): `apps/api/scripts/check-image.sh ghcr.io/beshmo/tfm_ai4devs/api:<sha>`.
+- **Comprobar que cumple las garantías** (usuario sin privilegios, sin fuentes ni herramientas de desarrollo, sin secretos): `apps/api/scripts/check-image.sh ghcr.io/beshmo/tfm_ai4devs/api:<sha>` y `apps/web/scripts/check-image.sh ghcr.io/beshmo/tfm_ai4devs/web:<sha>`.
 
 #### Nube: Kubernetes en DOKS
 
