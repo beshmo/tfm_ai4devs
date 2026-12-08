@@ -8,6 +8,9 @@ ARG PNPM_VERSION=12.21.0
 # ---- base: Node + pnpm ------------------------------------------------------
 FROM ${NODE_IMAGE} AS base
 ARG PNPM_VERSION
+# Prisma detects the OpenSSL version when generating the client; it must match the runtime's.
+RUN apt-get update && apt-get install -y --no-install-recommends openssl \
+    && rm -rf /var/lib/apt/lists/*
 RUN npm install --global "pnpm@${PNPM_VERSION}" && npm cache clean --force
 WORKDIR /app
 
@@ -30,11 +33,18 @@ RUN pnpm --filter @diario/api build
 # ---- prod-deps: self-contained api package with production deps only --------
 FROM build AS prod-deps
 RUN pnpm --filter @diario/api --prod deploy /out
+# The migrate-seed service runs `prisma migrate deploy` and the seed from this same image,
+# so it needs the schema, the migrations, the seed and a generated client.
+COPY apps/api/prisma /out/prisma
+RUN cd /out && ./node_modules/.bin/prisma generate
 
 # ---- runtime: only what is needed to run, as an unprivileged user -----------
 FROM ${NODE_IMAGE} AS runtime
 ENV NODE_ENV=production \
     PORT=3000
+# Prisma's engines need OpenSSL, which the slim image does not include.
+RUN apt-get update && apt-get install -y --no-install-recommends openssl \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=prod-deps --chown=node:node /out ./
 USER node
