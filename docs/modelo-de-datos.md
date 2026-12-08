@@ -314,7 +314,7 @@ enum TaskStatus {
 }
 
 model AppUser {
-  id           String   @id @default(uuid()) @db.Uuid
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   username     String   @unique @db.VarChar(60)
   passwordHash String   @map("password_hash")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -338,7 +338,7 @@ model TaskCodeSequence {
 }
 
 model Objective {
-  id          String    @id @default(uuid()) @db.Uuid
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId      String    @map("user_id") @db.Uuid
   title       String    @db.VarChar(200)
   description String?   @db.VarChar(2000)
@@ -356,7 +356,7 @@ model Objective {
 }
 
 model Task {
-  id            String     @id @default(uuid()) @db.Uuid
+  id            String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId        String     @map("user_id") @db.Uuid
   number        Int
   title         String     @db.VarChar(200)
@@ -382,7 +382,7 @@ model Task {
 }
 
 model Skill {
-  id        String   @id @default(uuid()) @db.Uuid
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId    String   @map("user_id") @db.Uuid
   name      String   @db.VarChar(60)
   nameKey   String   @map("name_key") @db.VarChar(60)
@@ -411,7 +411,7 @@ model TaskSkill {
 }
 
 model Entry {
-  id        String   @id @default(uuid()) @db.Uuid
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId    String   @map("user_id") @db.Uuid
   entryDate DateTime @map("entry_date") @db.Date
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -426,7 +426,7 @@ model Entry {
 }
 
 model EntryItem {
-  id                 String     @id @default(uuid()) @db.Uuid
+  id                 String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   entryId            String     @map("entry_id") @db.Uuid
   taskId             String     @map("task_id") @db.Uuid
   userId             String     @map("user_id") @db.Uuid
@@ -459,6 +459,7 @@ model Session {
 
 Notas sobre Prisma:
 
+- Los `id` usan `@default(dbgenerated("gen_random_uuid()"))` y no `@default(uuid())`: este último genera el uuid en el cliente y no deja ningún valor por defecto en la columna, de modo que una inserción SQL directa (tests, _seed_ por SQL) quedaría sin `id`. Con `dbgenerated` la migración incluye `DEFAULT gen_random_uuid()`, como describen las tablas de §3 (nativo desde PostgreSQL 13, sin extensión).
 - `@db.Date` llega al cliente como un `Date` de JavaScript a medianoche UTC. **Solo el adaptador de infraestructura** lo convierte, en las dos direcciones, con `CalendarDate.fromIso(d.toISOString().slice(0, 10))` y `new Date(\`${date}T00:00:00Z\`)`; nunca con métodos locales (`getDate()`, `toLocaleDateString()`). Un test de integración en zona no UTC (`TZ=America/Los_Angeles`) lo comprueba (arquitectura §12).
 - Los repositorios devuelven entidades del dominio, nunca tipos de `@prisma/client` (ADR-0002).
 - Las relaciones compuestas (`fields: [taskId, userId]`) reutilizan `userId` en dos relaciones del mismo modelo; Prisma lo permite y genera las dos claves foráneas compuestas. En `Task.objective`, opcional, la columna `objectiveId` es opcional y `userId`, obligatoria: también es válido (ADR-0004). Para quitar el objetivo, el adaptador pone `objectiveId: null`; no usa `disconnect`, que intentaría anular también `userId`.
