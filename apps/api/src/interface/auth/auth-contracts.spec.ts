@@ -33,6 +33,36 @@ describe("LoginRequestSchema", () => {
     expect(LoginRequestSchema.safeParse(body).success).toBe(true);
   });
 
+  it.each(["x\u0000", "a\u0007b", "\ud800abc", "abc\udc00", "a\u007fb"])(
+    "rejects the username %j (control character or lone surrogate)",
+    (username) => {
+      expect(LoginRequestSchema.safeParse({ ...valid, username }).success).toBe(
+        false,
+      );
+      expect(UserSchema.safeParse({ username }).success).toBe(false);
+    },
+  );
+
+  it.each(["demo", "José", "名前", "a b", "😀"])(
+    "accepts the username %j",
+    (username) => {
+      expect(LoginRequestSchema.safeParse({ ...valid, username }).success).toBe(
+        true,
+      );
+      expect(UserSchema.safeParse({ username }).success).toBe(true);
+    },
+  );
+
+  it("rejects a password with a NUL but accepts other characters", () => {
+    expect(
+      LoginRequestSchema.safeParse({ ...valid, password: "p\u0000q" }).success,
+    ).toBe(false);
+    expect(
+      LoginRequestSchema.safeParse({ ...valid, password: "p\u0007 \u00e9😀" })
+        .success,
+    ).toBe(true);
+  });
+
   it.each([0, 257])("rejects a password of %i characters", (length) => {
     const body = { ...valid, password: "p".repeat(length) };
     expect(LoginRequestSchema.safeParse(body).success).toBe(false);
