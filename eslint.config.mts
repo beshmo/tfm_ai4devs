@@ -33,4 +33,9 @@ export default defineConfig([
       ],
     },
   },
+  {
+    // Claude Code hooks: CommonJS scripts run directly by `node`.
+    files: [".claude/hooks/**/*.js"],
+    rules: { "@typescript-eslint/no-require-imports": "off" },
+  },
 ]);
