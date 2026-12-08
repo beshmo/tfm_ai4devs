@@ -6,7 +6,9 @@ import {
   Logger,
 } from "@nestjs/common";
 import type { Response } from "express";
+import { mapApplicationError } from "./application-error-http";
 import type { ErrorCode, ErrorResponse } from "./error-response";
+import { ValidationFailedException } from "./validation-failed.exception";
 
 const CODE_BY_STATUS: Record<number, ErrorCode> = {
   400: "VALIDATION_FAILED",
@@ -52,11 +54,23 @@ export class AllExceptionsFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const response = host.switchToHttp().getResponse<Response>();
 
+    const mapped = mapApplicationError(exception);
+    if (mapped) {
+      response
+        .set(mapped.headers ?? {})
+        .status(mapped.status)
+        .json(mapped.body);
+      return;
+    }
+
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
       const code = CODE_BY_STATUS[status];
       if (code) {
         const body: ErrorResponse = { code, message: exception.message };
+        if (exception instanceof ValidationFailedException) {
+          body.details = exception.details;
+        }
         response.status(status).json(body);
         return;
       }

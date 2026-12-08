@@ -1,0 +1,86 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Inject,
+  Post,
+  Req,
+  Res,
+} from "@nestjs/common";
+import type { Request, Response } from "express";
+import { GetCurrentUser } from "../../application/auth/get-current-user";
+import { UnauthenticatedError } from "../../application/auth/errors";
+import { Login } from "../../application/auth/login";
+import { Logout } from "../../application/auth/logout";
+import {
+  SESSION_COOKIE_NAME,
+  SESSION_COOKIE_PATH,
+} from "../session/configure-session";
+import type { SessionConfig } from "../session/session-config";
+import "../session/session-data";
+import { SESSION_CONFIG } from "./auth.tokens";
+import {
+  LoginRequestSchema,
+  type LoginRequest,
+  type User,
+} from "./auth-contracts";
+import { ExpressSessionHandle } from "./express-session-handle";
+import { ZodValidationPipe } from "./zod-validation.pipe";
+
+@Controller("auth")
+export class AuthController {
+  constructor(
+    private readonly loginUseCase: Login,
+    private readonly logoutUseCase: Logout,
+    private readonly getCurrentUser: GetCurrentUser,
+    @Inject(SESSION_CONFIG) private readonly sessionConfig: SessionConfig,
+  ) {}
+
+  @Post("login")
+  @HttpCode(200)
+  login(
+    @Body(new ZodValidationPipe(LoginRequestSchema)) body: LoginRequest,
+    @Req() req: Request,
+  ): Promise<User> {
+    return this.loginUseCase.execute({
+      username: body.username,
+      password: body.password,
+      clientAddress: req.ip ?? "unknown",
+      session: new ExpressSessionHandle(req),
+    });
+  }
+
+  @Post("logout")
+  @HttpCode(204)
+  async logout(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    if (!req.session.userId) throw new UnauthenticatedError();
+    await this.logoutUseCase.execute({
+      session: new ExpressSessionHandle(req),
+    });
+    // Same attributes as the cookie that was set, or the browser keeps it.
+    res.clearCookie(SESSION_COOKIE_NAME, {
+      httpOnly: true,
+      sameSite: "strict",
+      path: SESSION_COOKIE_PATH,
+      secure: this.sessionConfig.secure,
+    });
+  }
+
+  @Get("me")
+  async me(@Req() req: Request): Promise<User> {
+    const { userId } = req.session;
+    if (!userId) throw new UnauthenticatedError();
+    try {
+      return await this.getCurrentUser.execute({ userId });
+    } catch (error) {
+      if (error instanceof UnauthenticatedError) {
+        await new ExpressSessionHandle(req).destroy();
+      }
+      throw error;
+    }
+  }
+}
