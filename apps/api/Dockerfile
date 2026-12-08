@@ -24,6 +24,7 @@ COPY apps/api ./apps/api
 COPY packages ./packages
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
     pnpm install --offline --frozen-lockfile --filter "@diario/api..."
+RUN pnpm --filter @diario/api exec prisma generate
 RUN pnpm --filter @diario/api build
 
 # ---- prod-deps: self-contained api package with production deps only --------
