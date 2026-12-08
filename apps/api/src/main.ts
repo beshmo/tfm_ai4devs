@@ -9,6 +9,8 @@ async function bootstrap(): Promise<void> {
   readSessionConfig(process.env);
   const app = await NestFactory.create(AppModule);
   configureApp(app);
+  // Required after configureApp: without it `req.session` does not exist and the
+  // auth routes would fail with a 500.
   configureSession(app);
   await app.listen(process.env.PORT ?? 3000);
 }

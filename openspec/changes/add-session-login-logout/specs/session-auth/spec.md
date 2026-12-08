@@ -107,7 +107,7 @@ Un usuario inexistente y una contraseña incorrecta SHALL producir la misma resp
 
 ### Requirement: Login request validation
 
-El cuerpo de `POST /api/auth/login` SHALL cumplir `LoginRequest` de `openapi.yaml`: `username` (1–60 caracteres) y `password` (1–256), ambos obligatorios y sin propiedades adicionales. Si no lo cumple, la respuesta SHALL ser `400` con `code` `VALIDATION_FAILED` y `details`, y SHALL NOT contar como intento fallido.
+El cuerpo de `POST /api/auth/login` SHALL cumplir `LoginRequest` de `openapi.yaml`: `username` (1–60 caracteres, sin caracteres de control ni _surrogates_ sueltos) y `password` (1–256, sin NUL), ambos obligatorios y sin propiedades adicionales. Si no lo cumple, la respuesta SHALL ser `400` con `code` `VALIDATION_FAILED` y `details`, y SHALL NOT contar como intento fallido.
 
 #### Scenario: Missing password
 
@@ -123,6 +123,11 @@ El cuerpo de `POST /api/auth/login` SHALL cumplir `LoginRequest` de `openapi.yam
 
 - **WHEN** se envía un `username` de 61 caracteres
 - **THEN** la respuesta es `400` con `code` `VALIDATION_FAILED`
+
+#### Scenario: Control characters and lone surrogates in the username
+
+- **WHEN** se envía un `username` con un carácter de control (por ejemplo NUL) o un _surrogate_ suelto
+- **THEN** la respuesta es `400` con `code` `VALIDATION_FAILED`, sin el valor, y no cuenta como intento fallido
 
 #### Scenario: Validation errors do not echo the password
 
@@ -142,6 +147,11 @@ Tras 3 intentos fallidos seguidos para el mismo `username`, cualquier intento si
 
 - **WHEN** durante el bloqueo se envían las credenciales correctas
 - **THEN** la respuesta es `429` `RATE_LIMITED` y no se crea sesión
+
+#### Scenario: Concurrent attempts over the limit are not reported as a lockout
+
+- **GIVEN** 2 fallos seguidos de `demo` y dos logins correctos simultáneos
+- **THEN** al menos uno responde `200` y el otro `200` o `429` `RATE_LIMITED` con `Retry-After: 1` (nunca `900`), y no se registra ningún evento de intento bloqueado
 
 #### Scenario: Retry-After counts down
 
