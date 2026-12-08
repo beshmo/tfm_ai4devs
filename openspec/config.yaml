@@ -31,6 +31,7 @@ context: |
   apps/api (domain/use-case code never imports @nestjs/* or @prisma/client; dependencies always
   point inward, wired via NestJS DI tokens/ports). OWASP Top 10 considered by default when
   designing every feature, not as a separate end-of-project audit.
+skillsScope: project
 
 # Per-artifact rules (optional)
 # Add custom rules for specific artifacts.
