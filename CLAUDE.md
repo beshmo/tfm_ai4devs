@@ -21,6 +21,7 @@ Decided in `docs/adr/0001-stack-tecnologico.md` (read it for rationale and alter
 ## Tooling
 
 - **Package manager**: `pnpm` (lockfile: `pnpm-lock.yaml`). Install with `pnpm install`.
+- **Makefile** (`make help` lists every target): thin wrapper over the commands below, so local runs match CI. `make validate` = `format-check` + `lint` + `typecheck`; `make build`; `make test` (unit + contract, no Docker); `make test-integration` (starts `postgres` via `db-up`); `make image` / `make image-check` (build + check the API image); `make ci` runs `install`, `validate`, `build`, `test` and `image-check` (it does not run integration tests nor publish images). Database helpers: `db-up`, `db-down`, `db-generate`, `db-migrate`, `db-migrate-dev`. When adding a script or a workspace (e.g. `apps/web`), add the matching Makefile target. Needs GNU Make.
 - **Commands**:
   - `pnpm test` — runs `pnpm -r --if-present test`: the real test suites of every workspace that defines a `test` script (today `@diario/api`).
   - `pnpm --filter @diario/api test` — Jest for `apps/api`: `unit` project (`src/**/*.spec.ts`, `test/**/*.spec.ts`) and `contract` project (`test/**/*.e2e-spec.ts`, supertest). Run one with `pnpm --filter @diario/api test:unit` or `test:contract`.

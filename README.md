@@ -257,6 +257,24 @@ El workflow [`.github/workflows/images.yml`](.github/workflows/images.yml) se ej
 
 El workflow usa permisos mínimos (`contents: read` por defecto y `packages: write` únicamente en el job que publica), fija las acciones por SHA y **no despliega** nunca en el clúster. Las imágenes se construyen solo desde CI, no se publican a mano. Antes de construir, el pipeline previsto también ejecuta _lint_, tests y `pnpm audit` (ver [`docs/arquitectura.md`](docs/arquitectura.md) §8.3).
 
+#### Tareas con `make`
+
+El [`Makefile`](Makefile) de la raíz agrupa las tareas habituales para que en local se ejecute lo mismo que en CI (`make help` las lista; requiere GNU Make y `pnpm`):
+
+| Comando                  | Qué hace                                                                                        |
+| ------------------------ | ----------------------------------------------------------------------------------------------- |
+| `make install`           | Instala las dependencias con `pnpm install --frozen-lockfile`.                                  |
+| `make validate`          | Validación estática: `format-check` (Prettier), `lint` (ESLint) y `typecheck` (`tsc --noEmit`). |
+| `make build`             | Genera el cliente de Prisma y compila la API (`nest build`).                                    |
+| `make test`              | Tests unitarios y de contrato (sin Docker, igual que el hook `pre-commit`).                     |
+| `make test-integration`  | Levanta PostgreSQL (`db-up`) y ejecuta los tests de integración. Requiere Docker y `.env`.      |
+| `make db-up` / `db-down` | Arranca o detiene PostgreSQL local con `docker compose`.                                        |
+| `make db-migrate`        | Aplica las migraciones pendientes (`db-migrate-dev` crea nuevas).                               |
+| `make image`             | Construye la imagen Docker de la API; `make image-check` además ejecuta `check-image.sh`.       |
+| `make ci`                | Pipeline completo: `install`, `validate`, `build`, `test` e `image-check`.                      |
+
+`make ci` no ejecuta los tests de integración ni publica imágenes: la publicación en GHCR solo ocurre desde GitHub Actions en `main`.
+
 #### Imágenes publicadas en GHCR
 
 Cada _merge_ a `main` publica una imagen por componente en `ghcr.io/beshmo/tfm_ai4devs/<componente>` (hoy solo `api`; `web` se añadirá con `apps/web`). La **única etiqueta** es el SHA completo del commit: no existe `latest`, de modo que cada despliegue apunta a una versión concreta y reproducible.
