@@ -7,8 +7,10 @@
     "@nestjs/core": "^11.2.12",
     "@nestjs/platform-express": "^11.2.12",
     "@prisma/client": "^6.19.3",
+    "argon2": "^0.45.2",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.2"
+    "rxjs": "^7.8.2",
+    "tsx": "^4.23.15"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.24",
@@ -35,7 +37,8 @@
     "test:integration": "prisma generate && jest --selectProjects integration",
     "db:generate": "prisma generate",
     "db:migrate:dev": "prisma migrate dev",
-    "db:migrate:deploy": "prisma migrate deploy"
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:seed": "tsx prisma/seed.ts"
   },
   "files": [
     "dist"

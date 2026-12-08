@@ -4,6 +4,8 @@ packages:
 
 # @parcel/watcher is only used by `nest start --watch`; its native build is not needed.
 allowBuilds:
+  argon2: true
+  esbuild: true
   "@parcel/watcher": false
   "@prisma/client": true
   "@prisma/engines": true
