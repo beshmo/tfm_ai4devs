@@ -14,7 +14,7 @@ Decided in `docs/adr/0001-stack-tecnologico.md` (read it for rationale and alter
 - **Backend**: NestJS (TypeScript/Node.js), Prisma over PostgreSQL. Sequential per-user task IDs (RF-15) use an explicit transaction, not Prisma's `autoincrement()`. Sessions via `connect-pg-simple` on the same PostgreSQL database (no Redis).
 - **Frontend**: React + Vite.
 - **Tests**: Jest + supertest for backend contract/integration tests (idiomatic in Nest); Vitest + React Testing Library for frontend; Playwright for E2E.
-- **Containers**: Docker images for `api` and `web`; `docker compose` for local development and for the external reviewer.
+- **Containers**: Docker images for `api` and `web`, built with [multi-stage builds](https://docs.docker.com/build/building/multi-stage/) (build stage with the full toolchain, slim final stage with only runtime artifacts); `docker compose` for local development and for the external reviewer.
 - **CI**: GitHub Actions builds and publishes the Docker images.
 - **Cloud deployment**: Kubernetes on DOKS (managed control plane). PostgreSQL runs inside the cluster as a `StatefulSet` with a `PersistentVolumeClaim` (seed data only — the seed script must stay idempotent). Deploy to DOKS is manual (`kubectl apply`), not automated from CI.
 
