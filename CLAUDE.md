@@ -27,6 +27,7 @@ Decided in `docs/adr/0001-stack-tecnologico.md` (read it for rationale and alter
   - `pnpm --filter @diario/api build` / `start` / `start:dev` — compile with `nest build`, run `node dist/main.js` (port from `PORT`, default 3000), or watch mode.
   - `pnpm eslint .` — lint with ESLint (`eslint.config.mts`). It enforces that `apps/api/src/domain` and `apps/api/src/application` never import `@nestjs/*` or `@prisma/client`.
   - `pnpm prettier --write .` — format with Prettier (`.prettierrc.json`, `.prettierignore`).
+- **Docker images** (build context is always the repository root): `docker build -f apps/api/Dockerfile -t diario-api .`, then `apps/api/scripts/check-image.sh diario-api` checks non-root user, no sources or dev tooling and no secrets. `.github/workflows/images.yml` builds on every push/PR and publishes to GHCR from `main` only (tag = commit SHA); it never deploys. The `web` image and compose integration wait for E1-1.2, E1-1.3 and E1-1.6.
 - **NestJS version**: `apps/api` uses NestJS 11 (CommonJS). NestJS 12 is ESM-only and Jest can only load it on Node 24.9+; stay on 11 until Node 24 or another test runner is adopted.
 - **Git hooks** (Husky, `.husky/`, installed via the `prepare` script on `pnpm install`):
   - `pre-commit` — runs `pnpm test` then `pnpm lint-staged` (runs `eslint --fix` on staged `*.ts` files and `prettier --write` on staged `*.md` files, per `.lintstagedrc.json`).
