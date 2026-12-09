@@ -40,6 +40,11 @@ services:
     environment:
       # Inside the compose network the database host is the service name, not localhost.
       DATABASE_URL: postgresql://${POSTGRES_USER:?set POSTGRES_USER in .env}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:?set POSTGRES_DB in .env}
+      # Required (at least 32 characters); the API refuses to start without it.
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env}
+      # Compose serves plain HTTP on localhost, where a Secure cookie would never be sent back.
+      # Behind TLS (Kubernetes Ingress) leave it undefined: the cookie is then Secure.
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
     # No published port: the browser reaches the API only through `web` (same origin).
     expose:
       - "3000"
