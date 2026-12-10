@@ -19,10 +19,12 @@ type ProviderOverrides = Map<unknown, unknown>;
  * the session store is in memory and the session config uses a random secret.
  * Pass `overrides` (provider token to replacement value) to replace other providers
  * and `extraControllers` to register probe controllers next to the real ones.
+ * `beforeInit` runs just before `init()`, e.g. to mount raw middleware in a meta-test.
  */
 export async function createTestApp(
   overrides: ProviderOverrides = new Map(),
   extraControllers: Type<unknown>[] = [],
+  beforeInit?: (app: INestApplication) => void,
 ): Promise<INestApplication> {
   const defaults: ProviderOverrides = new Map<unknown, unknown>([
     [PrismaService, {}],
@@ -43,6 +45,7 @@ export async function createTestApp(
   const app = moduleRef.createNestApplication<NestExpressApplication>();
   configureApp(app);
   configureSession(app);
+  beforeInit?.(app);
   await app.init();
   return app;
 }

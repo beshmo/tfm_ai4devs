@@ -1,5 +1,12 @@
 import { createHmac, randomBytes } from "node:crypto";
-import { Controller, Get, INestApplication } from "@nestjs/common";
+import {
+  All,
+  Controller,
+  Get,
+  INestApplication,
+  Options,
+  Search,
+} from "@nestjs/common";
 import * as argon2 from "argon2";
 import request from "supertest";
 import type { User } from "../src/domain/user/user";
@@ -13,6 +20,7 @@ import { createTestApp } from "./helpers";
 import {
   findRoutesAnsweringWithoutSession,
   listRegisteredRoutes,
+  listUnknownMiddleware,
 } from "./support/registered-routes";
 
 /** Test-only: a route someone marked `@Public()` by mistake. */
@@ -30,6 +38,28 @@ class LeakyProbeController {
 class ProtectedProbeController {
   @Get()
   read() {
+    return { secret: "data" };
+  }
+}
+
+/** Test-only: `@Public()` routes on verbs outside GET/POST/PUT/PATCH/DELETE. */
+@Controller("verb-probe")
+class VerbProbeController {
+  @Public()
+  @Options("opt")
+  opt() {
+    return { secret: "data" };
+  }
+
+  @Public()
+  @Search("search")
+  search() {
+    return { secret: "data" };
+  }
+
+  @Public()
+  @All("any")
+  any() {
     return { secret: "data" };
   }
 }
@@ -198,6 +228,44 @@ describe("session guard", () => {
         ]),
       );
       expect(open).toHaveLength(2);
+    });
+
+    it("has no middleware outside the known list answering before the guard", () => {
+      expect(listUnknownMiddleware(app)).toEqual([]);
+    });
+
+    it("reports a handler mounted with app.use() that bypasses the guard", async () => {
+      const probed = await createTestApp(new Map(), [], (a) =>
+        a.use("/api/raw", (_q: unknown, res: { json(b: unknown): void }) =>
+          res.json({ secret: "raw" }),
+        ),
+      );
+      try {
+        const raw = await request(probed.getHttpServer()).get("/api/raw");
+        expect(raw.status).toBe(200);
+        expect(listUnknownMiddleware(probed)).toHaveLength(1);
+      } finally {
+        await probed.close();
+      }
+    });
+
+    it("reports @Public() routes on OPTIONS, SEARCH and @All()", async () => {
+      const probed = await createTestApp(new Map(), [VerbProbeController]);
+      try {
+        const open = await findRoutesAnsweringWithoutSession(probed);
+
+        expect(open).toEqual(
+          expect.arrayContaining([
+            { method: "OPTIONS", path: "/api/verb-probe/opt" },
+            { method: "SEARCH", path: "/api/verb-probe/search" },
+            { method: "GET", path: "/api/verb-probe/any" },
+            { method: "HEAD", path: "/api/verb-probe/any" },
+            { method: "OPTIONS", path: "/api/verb-probe/any" },
+          ]),
+        );
+      } finally {
+        await probed.close();
+      }
     });
 
     it("does not disturb the login attempt limiter", async () => {

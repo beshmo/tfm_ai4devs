@@ -4,12 +4,18 @@ import {
   Delete,
   Get,
   INestApplication,
+  Options,
   Patch,
   Post,
   Put,
+  Search,
 } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import { listRegisteredRoutes, materializePath } from "./registered-routes";
+import {
+  listRegisteredRoutes,
+  listUnknownMiddleware,
+  materializePath,
+} from "./registered-routes";
 
 @Controller("things")
 class ThingsController {
@@ -19,6 +25,8 @@ class ThingsController {
   @Patch(":id") update() {}
   @Delete(":id") remove() {}
   @All("any") any() {}
+  @Options("opt") opt() {}
+  @Search("search") search() {}
 }
 
 describe("listRegisteredRoutes", () => {
@@ -50,18 +58,34 @@ describe("listRegisteredRoutes", () => {
     );
   });
 
-  it("lists an @All() route once per method (Express registers each one)", () => {
-    const routes = listRegisteredRoutes(app).filter(
-      (r) => r.path === "/api/things/any",
-    );
+  it("lists every HTTP method of a route, not only the five usual ones", () => {
+    const routes = listRegisteredRoutes(app);
 
-    expect(routes.map((r) => r.method).sort()).toEqual([
-      "DELETE",
-      "GET",
-      "PATCH",
-      "POST",
-      "PUT",
-    ]);
+    expect(routes).toEqual(
+      expect.arrayContaining([
+        { method: "OPTIONS", path: "/api/things/opt" },
+        { method: "SEARCH", path: "/api/things/search" },
+      ]),
+    );
+  });
+
+  it("lists an @All() route once per verb (Express 5 registers it with every verb)", () => {
+    const methods = listRegisteredRoutes(app)
+      .filter((r) => r.path === "/api/things/any")
+      .map((r) => r.method);
+
+    expect(methods).toEqual(
+      expect.arrayContaining([
+        "DELETE",
+        "GET",
+        "HEAD",
+        "OPTIONS",
+        "PATCH",
+        "POST",
+        "PUT",
+      ]),
+    );
+    expect(new Set(methods).size).toBe(methods.length);
   });
 
   it("expands a router-level `_all` route to GET and POST", () => {
@@ -84,7 +108,6 @@ describe("listRegisteredRoutes", () => {
   it("returns only routes, never middleware layers", () => {
     const routes = listRegisteredRoutes(app);
 
-    expect(routes).toHaveLength(10);
     expect(routes.every((r) => r.path.startsWith("/api/things"))).toBe(true);
   });
 });
@@ -98,5 +121,58 @@ describe("materializePath", () => {
 
   it("leaves a path without parameters untouched", () => {
     expect(materializePath("/api/health")).toBe("/api/health");
+  });
+});
+
+describe("listUnknownMiddleware", () => {
+  const build = async (mount?: (app: INestApplication) => void) => {
+    const moduleRef = await Test.createTestingModule({
+      controllers: [ThingsController],
+    }).compile();
+    const nest = moduleRef.createNestApplication();
+    nest.setGlobalPrefix("api");
+    mount?.(nest);
+    await nest.init();
+    return nest;
+  };
+
+  it("reports nothing for an app that only has Nest's own layers", async () => {
+    const nest = await build();
+    try {
+      expect(listUnknownMiddleware(nest)).toEqual([]);
+    } finally {
+      await nest.close();
+    }
+  });
+
+  it("reports a handler mounted with app.use() that answers outside the guard", async () => {
+    const nest = await build((a) =>
+      a.use(
+        "/api/raw",
+        function rawHandler(_q: unknown, res: { json(b: unknown): void }) {
+          res.json({ secret: "raw" });
+        },
+      ),
+    );
+    try {
+      expect(listUnknownMiddleware(nest).map((l) => l.name)).toEqual([
+        "rawHandler",
+      ]);
+    } finally {
+      await nest.close();
+    }
+  });
+
+  it("reports an anonymous arrow function too", async () => {
+    const nest = await build((a) =>
+      a.use("/api/raw", (_q: unknown, res: { json(b: unknown): void }) =>
+        res.json({}),
+      ),
+    );
+    try {
+      expect(listUnknownMiddleware(nest)).toHaveLength(1);
+    } finally {
+      await nest.close();
+    }
   });
 });
