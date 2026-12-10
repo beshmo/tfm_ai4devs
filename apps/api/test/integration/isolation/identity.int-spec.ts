@@ -71,20 +71,56 @@ describe("isolation between demo and demo2: identity", () => {
   });
 
   describe("helpers", () => {
-    it("expectUnchanged passes when the foreign action does not alter what the owner reads", async () => {
+    it("expectUnchanged passes when the owner reads 200 and the foreign action fails", async () => {
       await expectUnchanged(
         () => ctx.as.demo2.get("/api/auth/me"),
-        () => ctx.as.demo.post("/api/auth/logout"),
+        () => ctx.as.demo.get("/api/does-not-exist"),
       );
     });
 
-    it("expectUnchanged fails when the foreign action alters what the owner reads", async () => {
+    it("expectUnchanged fails when the owner's read is not 200 (nothing was proved)", async () => {
       await expect(
         expectUnchanged(
-          () => ctx.as.demo.get("/api/auth/me"),
-          () => ctx.as.demo.post("/api/auth/logout"),
+          () => ctx.as.demo2.get("/api/does-not-exist"),
+          () => ctx.as.demo.get("/api/does-not-exist"),
         ),
       ).rejects.toThrow();
+    });
+
+    it("expectUnchanged fails when the foreign action succeeds", async () => {
+      await expect(
+        expectUnchanged(
+          () => ctx.as.demo2.get("/api/auth/me"),
+          () => ctx.as.demo.get("/api/auth/me"),
+        ),
+      ).rejects.toThrow();
+    });
+
+    it("expectUnchanged fails when a failing foreign action still alters what the owner reads", async () => {
+      await expect(
+        expectUnchanged(
+          () => ctx.as.demo2.get("/api/auth/me"),
+          async () => {
+            await ctx.as.demo2.post("/api/auth/logout");
+            return ctx.as.demo.get("/api/does-not-exist");
+          },
+        ),
+      ).rejects.toThrow();
+    });
+
+    it("expectUnchanged with expectForeignNotFound rejects a foreign action that fails with another error", async () => {
+      await expect(
+        expectUnchanged(
+          () => ctx.as.demo2.get("/api/auth/me"),
+          () => ctx.as.demo.post("/api/auth/login"),
+          { expectForeignNotFound: true },
+        ),
+      ).rejects.toThrow();
+      await expectUnchanged(
+        () => ctx.as.demo2.get("/api/auth/me"),
+        () => ctx.as.demo.get("/api/does-not-exist"),
+        { expectForeignNotFound: true },
+      );
     });
 
     it("expectNotFound accepts a 404 NOT_FOUND and rejects a 200", async () => {

@@ -99,17 +99,37 @@ export function expectNotFound(res: request.Response): void {
   });
 }
 
+export interface ExpectUnchangedOptions {
+  /** Status the owner's read must return before and after. Default `200`. */
+  expectedReadStatus?: number;
+  /**
+   * Also apply `expectNotFound` to the foreign action's response. Use it for
+   * reads, updates and deletes of a resource that belongs to the other user.
+   */
+  expectForeignNotFound?: boolean;
+}
+
 /**
  * Reads the owner's state, runs the foreign action and reads again: the state
- * must not change. `read` runs as the owner and `act` as the other user, e.g.
- * `expectUnchanged(() => ctx.as.demo2.get("/api/x/1"), () => ctx.as.demo.delete("/api/x/1"))`.
+ * must not change. `read` runs as the owner and `act` as the other user and
+ * returns its response, e.g.
+ * `expectUnchanged(() => ctx.as.demo2.get("/api/x/1"), () => ctx.as.demo.delete("/api/x/1"), { expectForeignNotFound: true })`.
+ *
+ * It fails when it would prove nothing: the owner's read must answer
+ * `expectedReadStatus` (default 200, so a mistyped path, a wrong id or the wrong
+ * cookie is caught) and the foreign action must not answer 2xx.
  */
 export async function expectUnchanged(
   read: () => PromiseLike<request.Response>,
-  act: () => PromiseLike<unknown>,
+  act: () => PromiseLike<request.Response>,
+  options: ExpectUnchangedOptions = {},
 ): Promise<void> {
+  const { expectedReadStatus = 200, expectForeignNotFound = false } = options;
   const before = await read();
-  await act();
+  expect(before.status).toBe(expectedReadStatus);
+  const foreign = await act();
+  expect(foreign.status < 200 || foreign.status >= 300).toBe(true);
+  if (expectForeignNotFound) expectNotFound(foreign);
   const after = await read();
   expect({ status: after.status, body: after.body }).toEqual({
     status: before.status,
