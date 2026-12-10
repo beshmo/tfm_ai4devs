@@ -99,7 +99,7 @@ const signedCookie = (sessionId: string, secret = SECRET): string =>
     `s:${sessionId}.${createHmac("sha256", secret)
       .update(sessionId)
       .digest("base64")
-      .replace(/=+$/, "")}`,
+      .replaceAll("=", "")}`,
   )}`;
 
 describe("session guard", () => {

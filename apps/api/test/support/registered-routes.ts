@@ -44,7 +44,7 @@ export function listRegisteredRoutes(app: INestApplication): RouteKey[] {
 
 /** Replaces `:name` and `*name` segments by a fixed filler value. */
 export function materializePath(path: string): string {
-  return path.replace(/[:*][A-Za-z0-9_]+/g, FILLER);
+  return path.replace(/[:*]\w+/g, FILLER);
 }
 
 /**
