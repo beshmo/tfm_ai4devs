@@ -51,6 +51,8 @@ No se añade una regla de lint para prohibir `userId` en DTOs: los esquemas zod 
 
 Se mantiene `rolling: true` + `cookie.maxAge` de 30 minutos (arquitectura §5.7, modelo de datos §3.10). Con `rolling`, cada respuesta a una petición con sesión vuelve a fijar la cookie y llama a `store.touch`, que en `connect-pg-simple` actualiza `expire`; el servidor rechaza la sesión cuando `expire` ha pasado aunque el cliente siga enviando la cookie (los tests la envían a mano, ignorando `Expires`, para probar justo eso). No se configura `ttl` en `connect-pg-simple`: solo se usa cuando la cookie no tiene `expires`, y aquí siempre la tiene.
 
+Matiz de `express-session` 1.19: la renovación en el servidor (`store.touch`, que restablece `cookie.maxAge`) ocurre aunque `rolling` sea `false`; `rolling` solo decide si la respuesta vuelve a enviar la cookie con un `Expires` nuevo. Por eso `rolling: false` solo hace fallar la aserción del `Expires` de la cookie y no las de caducidad en el servidor.
+
 Alternativas descartadas: un campo `lastSeenAt` propio en la sesión comprobado por el guard (duplica lo que la librería ya hace y añade escrituras); TTL solo en el almacén sin `maxAge` (la cookie sería de sesión de navegador y su caducidad no se vería en el cliente).
 
 La ADR-0002 (A04) pide que la caducidad sea "regla con test"; aquí la regla vive en la configuración de la interfaz (la librería es dueña del reloj de la sesión) y la prueban tests de contrato e integración, tal como fija arquitectura §5.7. No hay código nuevo en `domain/` ni en `application/`.
