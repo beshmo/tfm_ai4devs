@@ -65,8 +65,9 @@ describe("isolation between demo and demo2: identity", () => {
   it("gives each user a distinct cookie and a session row with their own user id", async () => {
     expect(ctx.as.demo.cookie).not.toBe(ctx.as.demo2.cookie);
     const rows = await prisma.$queryRaw<SessionRow[]>`SELECT sess FROM session`;
-    expect(rows.map((r) => r.sess.userId).sort()).toEqual(
-      [SEED_USERS.demo.id, SEED_USERS.demo2.id].sort(),
+    const byString = (a: string, b: string) => a.localeCompare(b);
+    expect(rows.map((r) => r.sess.userId ?? "").sort(byString)).toEqual(
+      [SEED_USERS.demo.id, SEED_USERS.demo2.id].sort(byString),
     );
   });
 
