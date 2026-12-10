@@ -6,9 +6,10 @@
  * computed in Node>)` and reads with `expire >= to_timestamp(<Date.now() in
  * seconds>)`. It passes Node's instant as a parameter and never uses `NOW()`, so
  * PostgreSQL needs no fake clock. If a future version starts using the database
- * clock, the session would stay alive after the jump and these tests fail,
- * flagging the change instead of hiding it. Timers stay real so supertest, `pg`
- * and Prisma keep working.
+ * clock, the fake `START` (earlier than the real clock) would make every session
+ * look already expired to PostgreSQL, so the renewal cases that expect `200`
+ * fail, flagging the change instead of hiding it. Timers stay real so supertest,
+ * `pg` and Prisma keep working.
  */
 import { INestApplication } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";

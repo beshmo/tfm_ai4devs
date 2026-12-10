@@ -74,9 +74,16 @@ Este bloque usa `createIntegrationApp()` y `seedPasswordsFrom()`: se aplica desp
 
 ## 7. Comprobación final
 
-- [ ] 7.1 Con `postgres` levantado (`make db-up`): `make validate`, `make test` y `make test-integration` en verde, una vez sin `SEED_USER1_PASSWORD`/`SEED_USER2_PASSWORD` en el entorno y otra con ambas exportadas en la sesión de shell (valores que facilita la propietaria, nunca escritos en ficheros del repositorio); `make ci` en verde. Verificación: salida de los comandos sin errores, sin contraseñas.
+- [x] 7.1 Con `postgres` levantado (`make db-up`): `make validate`, `make test` y `make test-integration` en verde, una vez sin `SEED_USER1_PASSWORD`/`SEED_USER2_PASSWORD` en el entorno y otra con ambas exportadas en la sesión de shell (valores que facilita la propietaria, nunca escritos en ficheros del repositorio); `make ci` en verde. Verificación: salida de los comandos sin errores, sin contraseñas. Evidencia: la propietaria ejecutó `make test-integration` con ambas variables exportadas el 2026-12-10: 10 suites, 47 tests en verde.
 - [x] 7.2 `git diff --stat main -- apps/api/src/domain apps/api/src/application apps/api/prisma docs/api/openapi.yaml apps/api/package.json pnpm-lock.yaml` vacío (sin cambios de dominio, aplicación, esquema, contrato ni dependencias); `git grep` sobre lo añadido no encuentra contraseñas, secretos de sesión ni cookies reales. Verificación: salida de los comandos.
 - [x] 7.3 Repasar el análisis OWASP de este fichero contra el código final (cada punto con su test o configuración) y anotarlo en la PR; actualizar el estado del proyecto en `CLAUDE.md` con E1-1.5. Verificación: cada categoría aplicable apunta a un test o a una línea de configuración existente; `openspec validate add-session-guard-expiry-isolation --strict` sin errores.
+
+## 8. Correcciones de la revisión adversarial
+
+- [x] 8.1 `listUnknownMiddleware(app)` en `registered-routes.ts`: devuelve las capas sin `route` que no están en una lista cerrada (`requireJsonContentType`, `jsonParser`, `urlencodedParser`, `session` y los tres manejadores anónimos de Nest reconocidos por su código); `session-guard.e2e-spec.ts` exige lista vacía y un meta-test con `app.use("/api/raw", ...)` comprueba que se detecta. Tests escritos antes (unitario y contrato) y vistos fallar.
+- [x] 8.2 `expectUnchanged(read, act, { expectedReadStatus?, expectForeignNotFound? })` exige lectura 200 y acción ajena no 2xx; el autotest de `identity.int-spec.ts` usa una acción ajena que falla y hay autotests que demuestran que el helper falla con lectura 404 y con acción ajena 2xx. Tests escritos antes y vistos fallar.
+- [x] 8.3 El extractor lista todos los verbos marcados (`OPTIONS`, `SEARCH`…, `@All()` con todos los verbos) y `findRoutesAnsweringWithoutSession` los llama con el método real (`HEAD` solo compara el estado; `CONNECT` se omite porque Node no lo entrega a Express). Meta-test con `@Public() @Options()`, `@Public() @Search()` y `@Public() @All()`.
+- [x] 8.4 Corregido el razonamiento del comentario de cabecera de `session-expiry.int-spec.ts` (con el reloj de la base, el `START` falso anterior al reloj real dejaría la sesión ya caducada y fallaría la renovación).
 
 ## Workflow follow-up
 
