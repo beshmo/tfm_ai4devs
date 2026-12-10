@@ -3,12 +3,11 @@ import { INestApplication } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
 import request from "supertest";
 import { SEED_USERS, runSeed } from "../../prisma/seed";
-import { AppModule } from "../../src/app.module";
-import { configureApp } from "../../src/interface/configure-app";
-import { configureSession } from "../../src/interface/session/configure-session";
-import { Test } from "@nestjs/testing";
-import { NestExpressApplication } from "@nestjs/platform-express";
 import { resetDatabase } from "./database";
+import {
+  createIntegrationApp,
+  type IntegrationApp,
+} from "./support/integration-app";
 
 // Passwords are generated per run: no password literal lives in the repository.
 const newPassword = () => randomBytes(18).toString("base64url");
@@ -24,20 +23,12 @@ describe("session over PostgreSQL", () => {
   const prisma = new PrismaClient({
     datasourceUrl: process.env.TEST_DATABASE_URL,
   });
+  let integration: IntegrationApp;
   let app: INestApplication;
-  const previousEnv = { ...process.env };
 
   beforeAll(async () => {
-    process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
-    process.env.SESSION_SECRET = randomBytes(32).toString("base64url");
-    process.env.SESSION_COOKIE_SECURE = "false";
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleRef.createNestApplication<NestExpressApplication>();
-    configureApp(app);
-    configureSession(app);
-    await app.init();
+    integration = await createIntegrationApp();
+    app = integration.app;
   });
   beforeEach(async () => {
     await resetDatabase();
@@ -47,9 +38,8 @@ describe("session over PostgreSQL", () => {
     });
   });
   afterAll(async () => {
-    await app.close();
+    await integration.close();
     await prisma.$disconnect();
-    process.env = previousEnv;
   });
 
   const login = (username: "demo" | "demo2", cookie?: string) => {
