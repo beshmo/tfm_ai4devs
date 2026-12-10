@@ -5,7 +5,10 @@ import { SESSION_CONFIG, SESSION_STORE } from "../auth/auth.tokens";
 import type { SessionConfig } from "./session-config";
 import "./session-data";
 
-/** Idle timeout of RF-1. The expiry tests belong to E1-1.5, which reuses this constant. */
+/**
+ * Idle timeout of RF-1. `test/session-expiry.e2e-spec.ts` (in-memory store) and
+ * `test/integration/session-expiry.int-spec.ts` (PostgreSQL) prove it with a faked clock.
+ */
 export const SESSION_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 export const SESSION_COOKIE_NAME = "sid";
 export const SESSION_COOKIE_PATH = "/api";

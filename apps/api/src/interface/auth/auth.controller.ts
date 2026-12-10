@@ -17,6 +17,8 @@ import {
   SESSION_COOKIE_NAME,
   SESSION_COOKIE_PATH,
 } from "../session/configure-session";
+import { CurrentUserId } from "../session/current-user-id.decorator";
+import { Public } from "../session/public.decorator";
 import type { SessionConfig } from "../session/session-config";
 import "../session/session-data";
 import { SESSION_CONFIG } from "./auth.tokens";
@@ -37,6 +39,7 @@ export class AuthController {
     @Inject(SESSION_CONFIG) private readonly sessionConfig: SessionConfig,
   ) {}
 
+  @Public()
   @Post("login")
   @HttpCode(200)
   login(
@@ -54,10 +57,10 @@ export class AuthController {
   @Post("logout")
   @HttpCode(204)
   async logout(
+    @CurrentUserId() _userId: string,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
-    if (!req.session.userId) throw new UnauthenticatedError();
     await this.logoutUseCase.execute({
       session: new ExpressSessionHandle(req),
     });
@@ -71,9 +74,10 @@ export class AuthController {
   }
 
   @Get("me")
-  async me(@Req() req: Request): Promise<User> {
-    const { userId } = req.session;
-    if (!userId) throw new UnauthenticatedError();
+  async me(
+    @CurrentUserId() userId: string,
+    @Req() req: Request,
+  ): Promise<User> {
     try {
       return await this.getCurrentUser.execute({ userId });
     } catch (error) {
