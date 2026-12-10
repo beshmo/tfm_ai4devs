@@ -1,5 +1,6 @@
 import { INestApplication } from "@nestjs/common";
 import request from "supertest";
+import { requireJsonContentType } from "../../src/interface/json-content-type.middleware";
 
 export interface RouteKey {
   /** Upper-case HTTP verb exactly as Express registered it (e.g. `OPTIONS`). */
@@ -9,7 +10,7 @@ export interface RouteKey {
 
 interface RouterLayer {
   name?: string;
-  handle?: { toString(): string };
+  handle?: { toString(): string; length: number };
   route?: { path: string; methods: Record<string, boolean | undefined> };
 }
 
@@ -88,24 +89,73 @@ export interface UnknownLayer {
   index: number;
 }
 
+interface KnownLayer {
+  name: string;
+  /** Checks where the layer comes from, not only what it is called. */
+  isOrigin: (layer: RouterLayer, source: string) => boolean;
+  /** Anonymous layers can appear at most once; named ones may repeat. */
+  once?: boolean;
+}
+
 /**
- * Middleware layers Nest and this app install on purpose. A layer is known by
- * its name and, for anonymous functions, by a marker in its source. Any other
- * layer, such as a handler added with `app.use("/api/raw", ...)`, can answer
- * before `SessionGuard` runs and is therefore reported.
+ * Middleware layers Nest and this app install on purpose. A layer is known by its
+ * name AND by its origin, so a function of our own called `session` is reported:
+ * - `requireJsonContentType`: same function object as the one the app mounts.
+ * - `jsonParser`, `urlencodedParser`: body-parser's shared `read(...)` call.
+ * - `session`: express-session's own source (`req.sessionStore = store`).
+ * - The three anonymous layers Nest adds (response hook, 404 handler, error
+ *   handler) are told apart by the source of `router-proxy.js` / the adapter and
+ *   by arity (3 vs 4 arguments), and each may appear only once.
+ *
+ * Middleware registered by a module (`NestModule.configure()`) is not anonymous:
+ * Nest 11 mounts it as a layer named `handler` (it wraps the proxy with a
+ * `handledRequests` guard), so it is reported by name. The "at most once" rule
+ * covers the case where a later Nest drops that wrapper and the proxy of a module
+ * middleware shares the 404 handler's code: the second copy is then unknown.
  *
  * Adding a legitimate middleware to the app makes the contract test fail until
  * it is added here, deliberately: do it only after checking that it answers
  * nothing without a session.
  */
-const KNOWN_MIDDLEWARE: { name: string; sourceIncludes?: string }[] = [
-  { name: "requireJsonContentType" },
-  { name: "jsonParser" },
-  { name: "urlencodedParser" },
-  { name: "session" },
-  // Nest's response hook, its 404 handler and its error handler (all anonymous).
-  { name: "<anonymous>", sourceIncludes: "onResponseHook" },
-  { name: "<anonymous>", sourceIncludes: "targetCallback" },
+const KNOWN_MIDDLEWARE: KnownLayer[] = [
+  {
+    name: "requireJsonContentType",
+    isOrigin: (layer) => layer.handle === requireJsonContentType,
+  },
+  {
+    name: "jsonParser",
+    isOrigin: (_l, source) => source.includes("read(req, res, next, parse"),
+  },
+  {
+    name: "urlencodedParser",
+    isOrigin: (_l, source) => source.includes("read(req, res, next, parse"),
+  },
+  {
+    name: "session",
+    isOrigin: (_l, source) => source.includes("req.sessionStore = store"),
+  },
+  {
+    // Nest's response hook, installed by the Express adapter.
+    name: "<anonymous>",
+    isOrigin: (_l, source) => source.includes("this.onResponseHook"),
+    once: true,
+  },
+  {
+    // Nest's 404 handler: router proxy with (req, res, next).
+    name: "<anonymous>",
+    isOrigin: (l, source) =>
+      l.handle?.length === 3 &&
+      source.includes("await targetCallback(req, res, next)"),
+    once: true,
+  },
+  {
+    // Nest's error handler: router proxy with (err, req, res, next).
+    name: "<anonymous>",
+    isOrigin: (l, source) =>
+      l.handle?.length === 4 &&
+      source.includes("await targetCallback(err, req, res, next)"),
+    once: true,
+  },
 ];
 
 /** Returns the router layers without a `route` that are not in `KNOWN_MIDDLEWARE`. */
@@ -114,16 +164,19 @@ export function listUnknownMiddleware(app: INestApplication): UnknownLayer[] {
     router: { stack: RouterLayer[] };
   };
   const unknown: UnknownLayer[] = [];
+  const seen = new Set<KnownLayer>();
   instance.router.stack.forEach((layer, index) => {
     if (layer.route) return;
     const name = layer.name || "<anonymous>";
     const source = layer.handle?.toString() ?? "";
-    const known = KNOWN_MIDDLEWARE.some(
+    const match = KNOWN_MIDDLEWARE.find(
       (k) =>
         k.name === name &&
-        (k.sourceIncludes === undefined || source.includes(k.sourceIncludes)),
+        !(k.once && seen.has(k)) &&
+        k.isOrigin(layer, source),
     );
-    if (!known) unknown.push({ name, index });
+    if (match) seen.add(match);
+    else unknown.push({ name, index });
   });
   return unknown;
 }

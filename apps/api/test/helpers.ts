@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { INestApplication, Type } from "@nestjs/common";
+import { INestApplication, ModuleMetadata, Type } from "@nestjs/common";
 import { NestExpressApplication } from "@nestjs/platform-express";
 import { Test } from "@nestjs/testing";
 import { MemoryStore } from "express-session";
@@ -20,11 +20,14 @@ type ProviderOverrides = Map<unknown, unknown>;
  * Pass `overrides` (provider token to replacement value) to replace other providers
  * and `extraControllers` to register probe controllers next to the real ones.
  * `beforeInit` runs just before `init()`, e.g. to mount raw middleware in a meta-test.
+ * `extraImports` adds test modules next to `AppModule`, e.g. one that registers middleware
+ * through `NestModule.configure()`.
  */
 export async function createTestApp(
   overrides: ProviderOverrides = new Map(),
   extraControllers: Type<unknown>[] = [],
   beforeInit?: (app: INestApplication) => void,
+  extraImports: NonNullable<ModuleMetadata["imports"]> = [],
 ): Promise<INestApplication> {
   const defaults: ProviderOverrides = new Map<unknown, unknown>([
     [PrismaService, {}],
@@ -35,7 +38,7 @@ export async function createTestApp(
     ],
   ]);
   let builder = Test.createTestingModule({
-    imports: [AppModule],
+    imports: [AppModule, ...extraImports],
     controllers: extraControllers,
   });
   for (const [token, value] of new Map([...defaults, ...overrides])) {

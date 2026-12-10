@@ -16,6 +16,7 @@ import {
   listUnknownMiddleware,
   materializePath,
 } from "./registered-routes";
+import { requireJsonContentType } from "../../src/interface/json-content-type.middleware";
 
 @Controller("things")
 class ThingsController {
@@ -174,5 +175,96 @@ describe("listUnknownMiddleware", () => {
     } finally {
       await nest.close();
     }
+  });
+});
+
+describe("listUnknownMiddleware origin checks", () => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  type Handle = ((...args: any[]) => void) | undefined;
+  const fakeApp = (handles: { name: string; handle: Handle }[]) =>
+    ({
+      getHttpAdapter: () => ({
+        getInstance: () => ({ router: { stack: handles } }),
+      }),
+    }) as unknown as INestApplication;
+
+  const named = (name: string, body: string): Handle =>
+    ({
+      [name]: Object.assign(function () {}, {
+        toString: () => body,
+      }),
+    })[name];
+
+  it("reports a function of our own called session", () => {
+    const own = named("session", "function session(req, res, next) { next() }");
+
+    expect(
+      listUnknownMiddleware(fakeApp([{ name: "session", handle: own }])),
+    ).toEqual([{ name: "session", index: 0 }]);
+  });
+
+  it("reports own functions called jsonParser and urlencodedParser", () => {
+    const own = named("x", "function (req, res) { res.json({}) }");
+
+    expect(
+      listUnknownMiddleware(
+        fakeApp([
+          { name: "jsonParser", handle: own },
+          { name: "urlencodedParser", handle: own },
+        ]),
+      ).map((l) => l.name),
+    ).toEqual(["jsonParser", "urlencodedParser"]);
+  });
+
+  it("reports a function of our own called requireJsonContentType", () => {
+    const own = named("requireJsonContentType", "function () {}");
+
+    expect(
+      listUnknownMiddleware(
+        fakeApp([{ name: "requireJsonContentType", handle: own }]),
+      ),
+    ).toHaveLength(1);
+    expect(
+      listUnknownMiddleware(
+        fakeApp([
+          { name: "requireJsonContentType", handle: requireJsonContentType },
+        ]),
+      ),
+    ).toEqual([]);
+  });
+
+  const withArity = (arity: number, body: string): Handle => {
+    const fn = (...args: unknown[]) => {
+      void args;
+    };
+    Object.defineProperty(fn, "length", { value: arity });
+    fn.toString = () => body;
+    return fn;
+  };
+
+  it("accepts each anonymous Nest layer once and reports a second copy", () => {
+    const layer = {
+      name: "",
+      handle: withArity(
+        3,
+        "async (req, res, next) => { await targetCallback(req, res, next); }",
+      ),
+    };
+
+    expect(listUnknownMiddleware(fakeApp([layer]))).toEqual([]);
+    expect(listUnknownMiddleware(fakeApp([layer, layer]))).toEqual([
+      { name: "<anonymous>", index: 1 },
+    ]);
+  });
+
+  it("does not take a 3-argument layer for the error handler", () => {
+    const handle = withArity(
+      3,
+      "async (err, req, res, next) => { await targetCallback(err, req, res, next); }",
+    );
+
+    expect(listUnknownMiddleware(fakeApp([{ name: "", handle }]))).toHaveLength(
+      1,
+    );
   });
 });

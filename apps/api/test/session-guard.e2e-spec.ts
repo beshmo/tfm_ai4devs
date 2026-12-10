@@ -4,6 +4,9 @@ import {
   Controller,
   Get,
   INestApplication,
+  MiddlewareConsumer,
+  Module,
+  NestModule,
   Options,
   Search,
 } from "@nestjs/common";
@@ -61,6 +64,18 @@ class VerbProbeController {
   @All("any")
   any() {
     return { secret: "data" };
+  }
+}
+
+/** Test-only: middleware registered by a module, answering without a session. */
+@Module({})
+class ModuleMiddlewareProbe implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer
+      .apply((_req: unknown, res: { json(b: unknown): void }) =>
+        res.json({ secret: "data" }),
+      )
+      .forRoutes("mw-leak"); // the global prefix adds /api
   }
 }
 
@@ -244,6 +259,25 @@ describe("session guard", () => {
         const raw = await request(probed.getHttpServer()).get("/api/raw");
         expect(raw.status).toBe(200);
         expect(listUnknownMiddleware(probed)).toHaveLength(1);
+      } finally {
+        await probed.close();
+      }
+    });
+
+    it("reports middleware registered by a module through NestModule.configure()", async () => {
+      const probed = await createTestApp(new Map(), [], undefined, [
+        ModuleMiddlewareProbe,
+      ]);
+      try {
+        const leak = await request(probed.getHttpServer()).get("/api/mw-leak");
+        expect(leak.status).toBe(200);
+        expect(leak.body).toEqual({ secret: "data" });
+
+        const unknown = listUnknownMiddleware(probed);
+        const open = await findRoutesAnsweringWithoutSession(probed);
+
+        expect(unknown.length + open.length).toBeGreaterThan(0);
+        expect(unknown.map((l) => l.name)).toContain("handler");
       } finally {
         await probed.close();
       }
