@@ -95,7 +95,7 @@ export function LoginPage({ sessionExpired, onLoggedIn }: LoginPageProps) {
       )}
       {/* noValidate: native messages follow the browser language, not ours. */}
       <form noValidate onSubmit={(event) => void handleSubmit(event)}>
-        <label htmlFor="username">{messages.username}</label>
+        <label htmlFor="username">{messages.usernameLabel}</label>
         <input
           {...fieldProps("username")}
           ref={usernameRef}
@@ -106,7 +106,7 @@ export function LoginPage({ sessionExpired, onLoggedIn }: LoginPageProps) {
           autoFocus
         />
         {fieldError("username")}
-        <label htmlFor="password">{messages.password}</label>
+        <label htmlFor="password">{messages.passwordLabel}</label>
         <input
           {...fieldProps("password")}
           ref={passwordRef}

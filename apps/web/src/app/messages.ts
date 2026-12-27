@@ -1,8 +1,8 @@
 /** Interface texts. The `message` of the API is never shown. */
 export const messages = {
   appTitle: "Diario de trabajo",
-  username: "Usuario",
-  password: "Contraseña",
+  usernameLabel: "Usuario",
+  passwordLabel: "Contraseña",
   submit: "Entrar",
   submitting: "Entrando…",
   logout: "Cerrar sesión",
