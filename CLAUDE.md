@@ -12,6 +12,7 @@ Rules for the stories that fill the tabs (`apps/web`):
 - Pass the query's `signal` to `request`, so that leaving the session cancels what is in flight.
 - Do not use `refetchInterval`: polling would renew the 30-minute idle expiry.
 - Do not keep the session in TanStack Query (no `useQuery(["me"])`): the client empties the cache on any `401`, and `AuthGate` owns that state.
+- After a mutation, use `invalidateQueries`, not `setQueryData` with the response: an answer that arrives after logout would leave one user's data in the next user's cache.
 - Component tests fake the API with MSW (`apps/web/src/test/server.ts`); an unhandled request fails the test.
 
 ## Tech stack
@@ -31,7 +32,7 @@ Decided in `docs/adr/0001-stack-tecnologico.md` (read it for rationale and alter
 - **Package manager**: `pnpm` (lockfile: `pnpm-lock.yaml`). Install with `pnpm install`.
 - **Makefile** (`make help` lists every target): thin wrapper over the commands below, so local runs match CI. `make validate` = `format-check` + `lint` + `typecheck`; `make build`; `make test` (unit + contract, no Docker); `make test-integration` (starts `postgres` via `db-up`); `make test-integration-ci` (same tests through `apps/api/scripts/with-throwaway-postgres.sh`: a throwaway PostgreSQL container with the compose file's version, a random password and a free port on `127.0.0.1`, removed afterwards; needs Docker, no `.env`, leaves the development database alone); `make image` / `make image-check` (build + check the API image); `make ci` runs `install`, `validate`, `build`, `test`, `test-integration-ci` and `image-check` (it does not publish images). `.github/workflows/ci.yml` runs `make ci` on every pull request and every push to `main` (read-only, no secrets), taking the Node and pnpm versions from the `ARG`s in `apps/api/Dockerfile`. Database helpers: `db-up`, `db-down`, `db-generate`, `db-migrate`, `db-migrate-dev`. When adding a script or a workspace (e.g. `apps/web`), add the matching Makefile target. Needs GNU Make.
 - **Commands**:
-  - `pnpm test` — first builds `packages/shared`, then runs `pnpm -r --if-present test`: the real test suites of every workspace that defines a `test` script (today `@diario/api`).
+  - `pnpm test` — first builds `packages/shared`, then runs `pnpm -r --if-present test`: the real test suites of every workspace that defines a `test` script (today `@diario/api` and `@diario/web`).
   - **Shared package**: the API (CommonJS) loads `@diario/shared` from `packages/shared/dist`; Vite, Vitest and the web typecheck read `src/`. Build it (`make build-shared` or `pnpm --filter @diario/shared build`) before running any `pnpm --filter @diario/api ...` typecheck, test, build or start by hand, and again after editing it. The `make` targets that need it, `pnpm test` (and so the `pre-commit` hook) and `apps/api/Dockerfile` already do it.
   - `pnpm --filter @diario/api test` — Jest for `apps/api`: `unit` project (`src/**/*.spec.ts`, `test/**/*.spec.ts`) and `contract` project (`test/**/*.e2e-spec.ts`, supertest). Run one with `pnpm --filter @diario/api test:unit` or `test:contract`.
   - `pnpm --filter @diario/api build` / `start` / `start:dev` — compile with `nest build`, run `node dist/main.js` (port from `PORT`, default 3000), or watch mode.
