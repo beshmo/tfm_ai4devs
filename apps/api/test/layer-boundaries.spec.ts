@@ -66,4 +66,28 @@ describe("layer boundaries", () => {
       expect(errors).toEqual([]);
     },
   );
+
+  const zodImport = 'import { z } from "zod";\nexport const x = z;\n';
+  const contractsImport =
+    'import { UserSchema } from "@diario/shared/contracts";\nexport const x = UserSchema;\n';
+
+  it.each([
+    ["domain", zodImport],
+    ["domain", contractsImport],
+    ["application", zodImport],
+    ["application", contractsImport],
+    ["infrastructure", contractsImport],
+  ])("rejects contract imports in %s: %s", (layer, code) => {
+    const errors = lint(layer, code);
+
+    expect(errors.map((e) => e.ruleId)).toContain("no-restricted-imports");
+  });
+
+  it.each([
+    ["infrastructure", zodImport],
+    ["interface", zodImport],
+    ["interface", contractsImport],
+  ])("allows contract imports in %s: %s", (layer, code) => {
+    expect(lint(layer, code)).toEqual([]);
+  });
 });

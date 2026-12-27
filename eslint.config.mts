@@ -30,6 +30,29 @@ export default defineConfig([
               message:
                 "domain/ and application/ must not import @nestjs/* or @prisma/client (ADR-0002).",
             },
+            {
+              group: ["zod", "zod/*", "@diario/shared/contracts"],
+              message:
+                "domain/ and application/ must not import zod or @diario/shared/contracts (ADR-0002).",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Only interface/ knows the DTOs (docs/arquitectura.md §4).
+    files: ["apps/api/src/infrastructure/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["@diario/shared/contracts"],
+              message:
+                "infrastructure/ must not import @diario/shared/contracts (ADR-0002).",
+            },
           ],
         },
       ],

@@ -263,18 +263,18 @@ El workflow usa permisos mínimos (`contents: read` por defecto y `packages: wri
 
 El [`Makefile`](Makefile) de la raíz agrupa las tareas habituales para que en local se ejecute lo mismo que en CI (`make help` las lista; requiere GNU Make y `pnpm`):
 
-| Comando                    | Qué hace                                                                                          |
-| -------------------------- | ------------------------------------------------------------------------------------------------- |
-| `make install`             | Instala las dependencias con `pnpm install --frozen-lockfile`.                                    |
-| `make validate`            | Validación estática: `format-check` (Prettier), `lint` (ESLint) y `typecheck` (`tsc --noEmit`).   |
-| `make build`               | Genera el cliente de Prisma y compila la API (`nest build`).                                      |
-| `make test`                | Tests unitarios y de contrato (sin Docker, igual que el hook `pre-commit`).                       |
-| `make test-integration`    | Levanta PostgreSQL (`db-up`) y ejecuta los tests de integración. Requiere Docker y `.env`.        |
-| `make test-integration-ci` | Los mismos tests de integración contra un PostgreSQL desechable. Requiere Docker; no usa `.env`.  |
-| `make db-up` / `db-down`   | Arranca o detiene PostgreSQL local con `docker compose`.                                          |
-| `make db-migrate`          | Aplica las migraciones pendientes (`db-migrate-dev` crea nuevas).                                 |
-| `make image`               | Construye la imagen Docker de la API; `make image-check` además ejecuta `check-image.sh`.         |
-| `make ci`                  | Pipeline completo: `install`, `validate`, `build`, `test`, `test-integration-ci` e `image-check`. |
+| Comando                    | Qué hace                                                                                                                                      |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `make install`             | Instala las dependencias con `pnpm install --frozen-lockfile`.                                                                                |
+| `make validate`            | Validación estática: `format-check` (Prettier), `lint` (ESLint) y `typecheck` (`tsc --noEmit`).                                               |
+| `make build`               | Compila `packages/shared`, genera el cliente de Prisma, compila la API (`nest build`) y la web (Vite).                                        |
+| `make test`                | Compila `packages/shared` y ejecuta los tests unitarios y de contrato de la API y los de la web (sin Docker, igual que el hook `pre-commit`). |
+| `make test-integration`    | Levanta PostgreSQL (`db-up`) y ejecuta los tests de integración. Requiere Docker y `.env`.                                                    |
+| `make test-integration-ci` | Los mismos tests de integración contra un PostgreSQL desechable. Requiere Docker; no usa `.env`.                                              |
+| `make db-up` / `db-down`   | Arranca o detiene PostgreSQL local con `docker compose`.                                                                                      |
+| `make db-migrate`          | Aplica las migraciones pendientes (`db-migrate-dev` crea nuevas).                                                                             |
+| `make image`               | Construye la imagen Docker de la API; `make image-check` además ejecuta `check-image.sh`.                                                     |
+| `make ci`                  | Pipeline completo: `install`, `validate`, `build`, `test`, `test-integration-ci` e `image-check`.                                             |
 
 `make test-integration` usa el PostgreSQL de desarrollo (el del `.env`) y lo deja en marcha. `make test-integration-ci` arranca en cada ejecución un contenedor propio, con la versión de PostgreSQL de `deploy/compose/docker-compose.yml`, contraseña aleatoria, un puerto libre solo en `127.0.0.1` y los datos en memoria, y lo borra al terminar, sin tocar la base de desarrollo. Por eso `make ci` necesita Docker, pero no `.env`.
 

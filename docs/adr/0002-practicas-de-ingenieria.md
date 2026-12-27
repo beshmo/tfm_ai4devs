@@ -67,3 +67,7 @@ El dominio tiene reglas de negocio no triviales con test propio en el PRD (fusi�
 - Cada caso de uso tiene una interfaz de repositorio (puerto) además de la implementación con Prisma, lo que añade algo de código de más frente a llamar a Prisma directamente, a cambio de que el dominio sea testeable sin base de datos.
 - El equipo (una sola persona) debe mantener la disciplina de no importar `@nestjs/*` ni `@prisma/client` en las capas de dominio/aplicación; conviene reforzarlo con una regla de ESLint de límites de import cuando se scaffoldee `apps/api`.
 - OWASP Top 10 como checklist por defecto no sustituye una auditoría de seguridad externa; para un TFM de una sola usuaria se considera proporcionado.
+
+## Nota: consumo de `packages/shared` (2026-12-27)
+
+La API empieza a importar `packages/shared` (contratos del login, change `add-login-page-and-app-shell`). Como la API es CommonJS, `shared` se compila a CommonJS en `dist/` y se publica por puntos de entrada (`@diario/shared/contracts`); la web sigue leyendo el código fuente. A cambio, `shared` debe compilarse antes que la API en el `Makefile`, en el script `test` de la raíz y en su imagen Docker. La regla de ESLint de límites de importación impide que `domain/` y `application/` importen `zod` o `@diario/shared/contracts`, y que `infrastructure/` importe `@diario/shared/contracts`. El detalle está en [`docs/arquitectura.md`](../arquitectura.md) §7.
