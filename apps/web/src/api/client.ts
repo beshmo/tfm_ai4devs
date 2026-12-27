@@ -11,6 +11,8 @@ export class ApiError extends Error {
     readonly code: string,
     message: string,
     readonly details?: unknown,
+    /** Value of a `Retry-After` header given in seconds, if the response had one. */
+    readonly retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = "ApiError";
@@ -40,6 +42,12 @@ export interface ApiClient {
 export interface ApiClientDependencies {
   queryClient: QueryClient;
   fetch?: typeof fetch;
+}
+
+/** The HTTP-date form of `Retry-After` is not emitted by the API: treated as absent. */
+function readRetryAfter(response: Response): number | undefined {
+  const value = response.headers.get("Retry-After");
+  return value !== null && /^\d+$/.test(value) ? Number(value) : undefined;
 }
 
 async function readErrorBody(
@@ -100,6 +108,7 @@ export function createApiClient({
         ? payload.message
         : response.statusText,
       payload.details,
+      readRetryAfter(response),
     );
     if (response.status === 401 && path !== LOGIN_PATH) handleSessionLost();
     throw error;

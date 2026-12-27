@@ -116,6 +116,66 @@ describe("api client", () => {
     });
   });
 
+  describe("Retry-After", () => {
+    function rateLimited(retryAfter?: string): Response {
+      return new Response(
+        JSON.stringify({ code: "RATE_LIMITED", message: "Too many attempts" }),
+        {
+          status: 429,
+          headers:
+            retryAfter === undefined ? {} : { "Retry-After": retryAfter },
+        },
+      );
+    }
+
+    async function loginError(response: Response) {
+      const { client, listener } = setup(response);
+      const error = await client
+        .request("/auth/login", {
+          method: "POST",
+          body: { username: "u", password: "p" },
+        })
+        .catch((e: unknown) => e);
+      return { error: error as ApiError, listener };
+    }
+
+    it("exposes the waiting time in seconds without reporting a lost session", async () => {
+      const { error, listener } = await loginError(rateLimited("900"));
+
+      expect(error).toMatchObject({
+        status: 429,
+        code: "RATE_LIMITED",
+        retryAfterSeconds: 900,
+      });
+      expect(listener).not.toHaveBeenCalled();
+    });
+
+    it("accepts a zero waiting time", async () => {
+      const { error } = await loginError(rateLimited("0"));
+
+      expect(error.retryAfterSeconds).toBe(0);
+    });
+
+    it.each([
+      ["missing", undefined],
+      ["empty", ""],
+      ["text", "soon"],
+      ["negative", "-5"],
+      ["decimal", "1.5"],
+      ["an HTTP date", "Wed, 21 Oct 2026 07:28:00 GMT"],
+    ])("leaves the waiting time absent when it is %s", async (_case, value) => {
+      const { error } = await loginError(rateLimited(value));
+
+      expect(error).toBeInstanceOf(ApiError);
+      expect(error.retryAfterSeconds).toBeUndefined();
+      expect(error).toMatchObject({
+        status: 429,
+        code: "RATE_LIMITED",
+        message: "Too many attempts",
+      });
+    });
+  });
+
   describe("other errors", () => {
     it("exposes the API error schema without touching the cache", async () => {
       const { client, queryClient, listener } = setup(
