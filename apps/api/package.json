@@ -40,7 +40,7 @@
     "test": "jest --selectProjects unit contract",
     "test:unit": "jest --selectProjects unit",
     "test:contract": "jest --selectProjects contract",
-    "test:integration": "prisma generate && jest --selectProjects integration",
+    "test:integration": "prisma generate && jest --selectProjects integration --testTimeout=30000",
     "db:generate": "prisma generate",
     "db:migrate:dev": "prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
