@@ -65,7 +65,7 @@ Cada bloque sigue TDD: primero los tests, se ven fallar (evidencia en la descrip
 
 - [x] 5.1 Escribir `src/app/shell/AppShell.test.tsx`: (a) la navegación tiene exactamente Diario, Tareas, Objetivos e Informe, en ese orden, y una sola con `aria-current="page"`; (b) `/tasks` abre Tareas, y `/` y `/unknown` llevan a `/diary`; (c) se cambia de pestaña con ratón y con teclado, y atrás vuelve a la anterior; (d) "Cerrar sesión" está visible en cada una de las cuatro. Verificación: falla porque el componente no existe.
 - [x] 5.2 Implementar `tabs.ts`, `AppShell` y las cuatro páginas con solo su título en `src/features/{diary,tasks,objectives,report}/` (borrando sus `.gitkeep`). Verificación: 5.1 en verde.
-- [ ] 5.3 Añadir `src/app/app.css` (variables, tema según `prefers-color-scheme`, foco visible, navegación que salta de línea) e importarlo en `main.tsx`. Verificación: `pnpm --filter @diario/web build` pasa; a mano, los dos temas se leen y el foco se ve al tabular.
+- [x] 5.3 Añadir `src/app/app.css` (variables, tema según `prefers-color-scheme`, foco visible, navegación que salta de línea) e importarlo en `main.tsx`. Verificación: `pnpm --filter @diario/web build` pasa; a mano, los dos temas se leen y el foco se ve al tabular.
 
 ## 6. Integración: entrar, salir y cambiar de usuaria (criterios 1, 4, 5 y 7)
 
@@ -79,13 +79,22 @@ Cada bloque sigue TDD: primero los tests, se ven fallar (evidencia en la descrip
 - [x] R.2 Cada envío del acceso descarta antes de validar el mensaje general anterior, incluido el de sesión caducada. Verificación: tests en `LoginPage.test.tsx`, vistos fallar antes.
 - [x] R.3 Los errores de campo se anuncian con `role="alert"`, conservando `aria-describedby` y `aria-invalid`. Verificación: test con el foco ya en la contraseña, visto fallar antes.
 - [x] R.4 La respuesta tardía de un cierre de una sesión ya perdida no afecta a la siguiente. Verificación: tests con `204`, `500` y `401` tardíos en `App.test.tsx`, vistos fallar antes.
+- [x] R.5 Documentar en `CLAUDE.md`, en las reglas de las historias de las pestañas, que tras una mutación se usa `invalidateQueries` y no `setQueryData` con la respuesta, porque una respuesta que llega después de cerrar sesión dejaría datos de una usuaria en la caché de la siguiente. Verificación: `pnpm prettier --check` y `openspec validate add-login-page-and-app-shell --strict` sin errores.
 
 ## 7. Comprobación final
 
-- [ ] 7.1 `make validate`, `make test`, `make build`, `make test-integration-ci` y `make image-check` en verde; construir la imagen web y pasar `apps/web/scripts/check-image.sh`. Verificación: salida de los comandos sin errores.
-- [ ] 7.2 Prueba manual con `docker compose -p verify` (proyecto desechable; las contraseñas del _seed_ las pone la propietaria en su `.env`): entrar solo con teclado, contraseña incorrecta y usuario inexistente, bloqueo tras 3 fallos, recargar en `/tasks`, cerrar sesión desde cada pestaña, y cerrar sesión con `api` detenida. Verificación: comportamiento de los specs anotado en la PR, sin contraseñas; `down -v` al terminar.
-- [ ] 7.3 `git diff --stat main -- apps/api/src/domain apps/api/src/application apps/api/prisma docs/api/openapi.yaml prompts.md docs/propuesta` vacío, y ninguna contraseña ni secreto en lo añadido. Verificación: salida de los comandos.
-- [ ] 7.4 Repasar el análisis OWASP contra el código final, ejecutar `pnpm audit --prod` y anotar el resultado en la PR. Verificación: cada categoría aplicable apunta a un test o a una configuración; `openspec validate add-login-page-and-app-shell --strict` sin errores.
+- [x] 7.1 `make validate`, `make test`, `make build`, `make test-integration-ci` y `make image-check` en verde; construir la imagen web y pasar `apps/web/scripts/check-image.sh`. Verificación: salida de los comandos sin errores.
+- [x] 7.2 Prueba manual con `docker compose -p verify` (proyecto desechable; las contraseñas del _seed_ las pone la propietaria en su `.env`): entrar solo con teclado, contraseña incorrecta y usuario inexistente, bloqueo tras 3 fallos, recargar en `/tasks`, cerrar sesión desde cada pestaña, y cerrar sesión con `api` detenida. Verificación: comportamiento de los specs anotado en la PR, sin contraseñas; `down -v` al terminar.
+- [x] 7.3 `git diff --stat main -- apps/api/src/domain apps/api/src/application apps/api/prisma docs/api/openapi.yaml prompts.md docs/propuesta` vacío, y ninguna contraseña ni secreto en lo añadido. Verificación: salida de los comandos.
+- [x] 7.4 Repasar el análisis OWASP contra el código final, ejecutar `pnpm audit --prod` y anotar el resultado en la PR. Verificación: cada categoría aplicable apunta a un test o a una configuración; `openspec validate add-login-page-and-app-shell --strict` sin errores.
+
+Evidencia de la comprobación final (2026-12-27, commit 9ece51c):
+
+- 7.1: `make validate`, `make build`, `make test` (API 205 pruebas, web 133), `make test-integration-ci` (50 pruebas), `make image-check` y `apps/web/scripts/check-image.sh` de la imagen web, en verde.
+- 5.3: temas claro y oscuro revisados en capturas de Chromium; foco visible en enlace, botón y campo; contrastes por encima de WCAG AA.
+- 7.2: hecha con un proyecto compose desechable (`-p verify`) y contraseñas aleatorias, no con el `.env` de la propietaria, en Chromium. Con `api` detenida, el cierre de sesión tardó unos 60 s en responder (504 de nginx). No probado en la aplicación real: el aviso de sesión caducada y las respuestas tardías (cubiertos solo por tests), el lector de pantalla y otros navegadores.
+- 7.3: `git diff --stat main` sobre las rutas indicadas vacío; sin contraseñas ni secretos en lo añadido.
+- 7.4: `openspec validate add-login-page-and-app-shell --strict` correcto. `pnpm audit --prod` da 2 vulnerabilidades altas (`deepmerge-ts` y `effect`, vía `prisma`), con las mismas versiones en `main`; seguimiento aparte. Este resultado se copiará a la descripción de la PR, que aún no existe.
 
 ## Workflow follow-up
 
