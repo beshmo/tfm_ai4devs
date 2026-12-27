@@ -4,7 +4,7 @@
 
 ### Requirement: Fictional objectives are seeded
 
-El _seed_ SHALL crear objetivos ficticios con `id` fijo, el mismo en cada entorno: dos para `demo`, uno con título, descripción y "Cómo se mide" y otro solo con título, y uno para `demo2`. Cada objetivo SHALL pertenecer a la usuaria con ese `username`, sea cual sea su `id`. Los textos SHALL NOT contener información personal ni de ninguna empresa.
+El _seed_ SHALL crear objetivos ficticios con `id` fijo, el mismo en cada entorno: dos para `demo`, uno con título, descripción y "Cómo se mide" y otro solo con título, y uno para `demo2`. Cada objetivo que el _seed_ cree SHALL pertenecer a la usuaria con ese `username`, sea cual sea su `id`. Los textos SHALL NOT contener información personal ni de ninguna empresa.
 
 #### Scenario: Objectives on an empty database
 
@@ -23,7 +23,7 @@ El _seed_ SHALL crear objetivos ficticios con `id` fijo, el mismo en cada entorn
 
 ### Requirement: Seed preserves existing objectives
 
-El _seed_ SHALL crear solo los objetivos sembrados que falten y SHALL NOT modificar ninguno que ya exista, tampoco su `updated_at`.
+El _seed_ SHALL crear solo los objetivos sembrados que falten y SHALL NOT modificar ninguno que ya exista, tampoco su `updated_at`. Esta regla prevalece aunque la fila con un `id` sembrado pertenezca a otra usuaria: el _seed_ no la reasigna.
 
 #### Scenario: Running the seed twice keeps objectives
 
@@ -39,6 +39,11 @@ El _seed_ SHALL crear solo los objetivos sembrados que falten y SHALL NOT modifi
 
 - **WHEN** existe un objetivo que no es del _seed_ y se vuelve a ejecutar el _seed_
 - **THEN** ese objetivo no cambia
+
+#### Scenario: Seeded objective owned by another user is not reassigned
+
+- **WHEN** la fila con el `id` de un objetivo sembrado pertenece a otra usuaria y se vuelve a ejecutar el _seed_
+- **THEN** esa fila no cambia, tampoco su dueña
 
 #### Scenario: Missing objective is recovered
 

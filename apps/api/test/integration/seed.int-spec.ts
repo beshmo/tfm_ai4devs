@@ -232,7 +232,7 @@ describe("seed", () => {
         await otherPrisma.$disconnect();
         await dropTempDatabase(url);
       }
-    }, 30000);
+    });
 
     it("leaves every column, updated_at included, when run twice", async () => {
       const cfg = config();
@@ -279,6 +279,20 @@ describe("seed", () => {
 
       expect(before).toHaveLength(4);
       expect(await objectives()).toEqual(before);
+    });
+
+    it("does not reassign a seeded objective owned by another user", async () => {
+      const cfg = config();
+      await runSeed(prisma, cfg);
+      await prisma.$executeRaw`
+        UPDATE objective SET user_id = ${SEED_USERS.demo2.id}::uuid
+        WHERE id = ${full}::uuid`;
+      const before = await objectives();
+
+      await runSeed(prisma, cfg);
+
+      expect(await objectives()).toEqual(before);
+      expect(byId(before, full)?.user_id).toBe(SEED_USERS.demo2.id);
     });
 
     it("recreates a deleted objective without touching the others", async () => {

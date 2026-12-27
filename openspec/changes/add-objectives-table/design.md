@@ -83,8 +83,10 @@ Revisados todos los usos de `resetDatabase`, `runSeed` y los borrados de `app_us
 - [PostgreSQL recorta en silencio los espacios finales que excedan de `varchar(n)`, en lugar de rechazarlos] → comportamiento estándar, sin pérdida de texto visible; los tests de longitud usan caracteres que no son espacios.
 - [Ninguna usuaria del _seed_ queda sin objetivos, y el criterio 7 de E5-1 (estado vacío) necesita una] → lo preparará el test de E5-1.5, por ejemplo con la API simulada.
 - [PostgreSQL 18 cambia el código de un borrado impedido por `RESTRICT` a `23001`] → el compose fija la 17; al subir de versión habrá que ajustar ese test.
+- [Varios _seeds_ simultáneos sobre una base sin objetivos pueden terminar con `P2002`: con `update: {}` Prisma hace `SELECT` e `INSERT`, sin `ON CONFLICT`] → no hay duplicados ni daños y repetir el _seed_ lo resuelve; aceptado porque el despliegue lanza un solo `migrate-seed`. Si algún día se ejecuta en paralelo, habrá que serializarlo o reintentar.
 
 ## Migration Plan
 
 1. `prisma migrate deploy` crea la tabla y el _seed_ añade los objetivos; en compose y Kubernetes lo hace `migrate-seed`. No hay datos previos que convertir.
 2. Retroceso: la versión anterior de la API funciona con la tabla presente, así que basta con desplegarla. Retirar la tabla exige una migración nueva y pierde los objetivos guardados. El _seed_ anterior también funciona, porque no borra usuarias.
+3. Si la migración falla, PostgreSQL la deshace, pero Prisma bloquea las siguientes con `P3009`: hay que corregir la causa, ejecutar `prisma migrate resolve --rolled-back 20261227172138_add_objectives` y repetir `migrate deploy`.
