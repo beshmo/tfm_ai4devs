@@ -38,7 +38,9 @@ export function App({
   return (
     <QueryClientProvider client={queryClient}>
       <ApiClientContext value={apiClient}>
-        <BrowserRouter>
+        {/* As a transition, the navigation of a login would be painted after the
+            new session, mounting the tab of the old address for an instant. */}
+        <BrowserRouter useTransitions={false}>
           <AuthGate
             renderLogin={(props) => <LoginScreen {...props} />}
             renderApp={({ fromLogin, ...props }) => (

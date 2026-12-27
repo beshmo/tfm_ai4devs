@@ -73,6 +73,13 @@ Cada bloque sigue TDD: primero los tests, se ven fallar (evidencia en la descrip
 - [x] 6.2 Montar `App` (`QueryClientProvider`, contexto de clientes, `BrowserRouter`, `AuthGate`, `LoginPage`, `AppShell`) y el cierre de sesión con vaciado de caché. Verificación: 6.1 y el resto de tests de `@diario/web` en verde.
 - [x] 6.3 Documentar en `CLAUDE.md` el estado del proyecto con E1-1.7 y las reglas para las pestañas siguientes (obtener el cliente del contexto, pasar `signal`, no usar `refetchInterval`, no guardar la sesión en TanStack Query, simular la API con MSW), y ajustar `docs/arquitectura.md` §6.1 (tema por CSS sin `ThemeProvider`; estados de `AuthGate`). Verificación: `pnpm prettier --check .` pasa.
 
+## Correcciones de la revisión adversarial
+
+- [x] R.1 Entrar desde `/tasks` no monta Tareas en ningún momento (`BrowserRouter useTransitions={false}`). Verificación: test en `App.test.tsx`, visto fallar antes.
+- [x] R.2 Cada envío del acceso descarta antes de validar el mensaje general anterior, incluido el de sesión caducada. Verificación: tests en `LoginPage.test.tsx`, vistos fallar antes.
+- [x] R.3 Los errores de campo se anuncian con `role="alert"`, conservando `aria-describedby` y `aria-invalid`. Verificación: test con el foco ya en la contraseña, visto fallar antes.
+- [x] R.4 La respuesta tardía de un cierre de una sesión ya perdida no afecta a la siguiente. Verificación: tests con `204`, `500` y `401` tardíos en `App.test.tsx`, vistos fallar antes.
+
 ## 7. Comprobación final
 
 - [ ] 7.1 `make validate`, `make test`, `make build`, `make test-integration-ci` y `make image-check` en verde; construir la imagen web y pasar `apps/web/scripts/check-image.sh`. Verificación: salida de los comandos sin errores.

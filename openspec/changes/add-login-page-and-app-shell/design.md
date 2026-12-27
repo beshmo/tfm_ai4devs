@@ -42,6 +42,7 @@ Un reductor puro (`app/session/session-state.ts`) con cuatro estados:
 - **Por qué no `useQuery(["me"])`, como sugiere D-7:** el cliente vacía la caché dentro de la propia petición que recibe el `401`. Eso destruye la consulta en vuelo sin avisar a su observador y la pantalla se queda en `pending` para siempre (**comprobado**). El cierre de sesión tampoco usa `useMutation`, porque `clear()` borra también la caché de mutaciones mientras la suya está en curso (visto en el código de la librería, no probado). D-7 sigue valiendo para las colecciones (§6.2: `entries`, `tasks`, `objectives`, `summary`, `report`).
 - Alternativas descartadas: excluir `me` del vaciado (complica el cliente y deja un dato de la usuaria en la caché); un almacén global (lo descarta §6.2).
 - `AuthGate` se suscribe a `onSessionLost` **antes** de pedir `me`, en el mismo efecto, y se da de baja al desmontar. La petición lleva `AbortSignal`; como el cliente convierte también la cancelación en `NetworkError`, se ignora cualquier resultado con la señal abortada (doble montaje de `StrictMode`).
+- Un cierre de sesión pertenece a la sesión desde la que se pidió. Mientras está en curso, se suscribe también a `onSessionLost`: si la sesión se pierde, aborta la petición y se ignora su resultado (`204`, `500` o `401`), que no toca la sesión siguiente ni su caché. Si el `401` es del propio cierre, la pérdida de sesión ya lleva al acceso, sin aviso. No sirve un ref en `AuthGate` (lo rechaza `react-hooks/refs`).
 - La comprobación inicial no se reintenta sola: "Reintentar" es explícito.
 
 ### 2. Qué significa cada respuesta
@@ -87,7 +88,7 @@ La arquitectura coloca un `Router` en `App`, usa direcciones como `/tasks?open=T
 
 - **Dependencia:** `react-router` 8 en modo declarativo (`BrowserRouter`, `Routes`, `NavLink`), compatible con React 19 y Node 22.22 (**comprobado**). Se justifica porque la arquitectura ya pide enrutado y las historias siguientes necesitan parámetros en la URL, atrás y adelante. Alternativa: un hook propio sobre la History API; ahorra una dependencia, pero habría que mantener a mano enlaces, parámetros y navegación.
 - **Navegación (`nav` con enlaces y `aria-current="page"`), no `role="tablist"`:** cada pestaña es una dirección; el patrón ARIA de pestañas exige flechas y paneles, y rompe "abrir en otra pestaña".
-- Tras un login correcto se navega siempre a `/diary` (`replace`): lo pide el criterio 1 sin excepciones y la interfaz descarta recordar la última pestaña. Una recarga con sesión conserva la dirección.
+- Tras un login correcto se navega siempre a `/diary` (`replace`): lo pide el criterio 1 sin excepciones y la interfaz descarta recordar la última pestaña. Una recarga con sesión conserva la dirección. `BrowserRouter` lleva `useTransitions={false}`: como transición, la navegación se pintaría después del estado de sesión y la pestaña de la dirección anterior llegaría a montarse.
 - `AuthGate` envuelve las rutas y `LoginPage` se muestra sin cambiar la dirección: no hay parámetro de "volver a", así que no hay redirección abierta.
 - Las cuatro páginas son componentes con solo su título (`h2`) en `features/<nombre>/`. No se añade un falso estado vacío ni "próximamente".
 
@@ -108,7 +109,7 @@ La web los necesita ya: valida el formulario con `LoginRequestSchema` (arquitect
 
 - Validación propia con `noValidate`: los avisos nativos salen en el idioma del navegador, no necesariamente en español (RNF-10). Sin `maxLength`, que recortaría en silencio una contraseña pegada.
 - `autocomplete="username"` y `"current-password"`, `autocapitalize="none"` en el usuario. La contraseña vive solo en el estado del formulario; se borra al recibir un `401` y se desmonta con la pantalla al entrar.
-- Errores generales en `role="alert"`; los de campo, con `aria-invalid` y `aria-describedby`. Foco: usuario al aparecer, primer campo erróneo al validar, contraseña tras un `401`, contenido principal del marco al entrar.
+- Errores generales en `role="alert"`; los de campo, también, además de `aria-invalid` y `aria-describedby`: si el foco ya estaba en el campo, moverlo a él no anuncia nada. Cada envío descarta antes de validar el mensaje general anterior, incluido el de sesión caducada. Foco: usuario al aparecer, primer campo erróneo al validar, contraseña tras un `401`, contenido principal del marco al entrar.
 - Mientras hay un envío o un cierre en curso el botón usa `aria-disabled` y se ignora la repetición, en vez de `disabled`, que haría perder el foco.
 
 ### 8. Organización y pruebas

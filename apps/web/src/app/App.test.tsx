@@ -6,6 +6,19 @@ import { createApiClient } from "../api";
 import { server } from "../test/server";
 import { App } from "./App";
 
+// Records every render of the tasks tab, even one that is replaced at once.
+const tasksPageRendered = vi.hoisted(() => vi.fn());
+vi.mock("../features/tasks/TasksPage", async (importOriginal) => {
+  const { TasksPage } =
+    await importOriginal<typeof import("../features/tasks/TasksPage")>();
+  return {
+    TasksPage: () => {
+      tasksPageRendered();
+      return <TasksPage />;
+    },
+  };
+});
+
 const PASSWORD = "invented-secret";
 const EXPIRED = "Tu sesión ha caducado. Inicia sesión de nuevo.";
 const LOGOUT_FAILED = "No se ha podido cerrar la sesión. Inténtalo de nuevo.";
@@ -113,6 +126,18 @@ describe("App", () => {
         expect(screen.getByRole("main")).toHaveFocus();
       },
     );
+
+    it("never mounts the tab of the address it was made from", async () => {
+      fakeApi();
+      const { user } = renderApp("/tasks");
+      await loginButton();
+      tasksPageRendered.mockClear();
+
+      await logIn(user);
+
+      await vi.waitFor(() => expectTab("Diario", "/diary"));
+      expect(tasksPageRendered).not.toHaveBeenCalled();
+    });
 
     it("keeps the address and does not move the focus with a live session", async () => {
       fakeApi("demo");
@@ -234,6 +259,41 @@ describe("App", () => {
         expect(screen.queryByText(EXPIRED)).not.toBeInTheDocument();
       },
     );
+  });
+
+  describe("a logout answered after the session changed", () => {
+    it.each([
+      ["204", () => new HttpResponse(null, { status: 204 })],
+      ["500", () => new HttpResponse(null, { status: 500 })],
+      ["401", noSession],
+    ])("ignores a late %s", async (_status, lateResponse) => {
+      const api = fakeApi("demo");
+      let answer: ((response: Response) => void) | undefined;
+      server.use(
+        http.post(
+          "/api/auth/logout",
+          () => new Promise<Response>((resolve) => (answer = resolve)),
+        ),
+      );
+      const { user, apiClient, loadTasks, cached } = renderApp("/diary");
+      await shell();
+      const request = vi.spyOn(apiClient, "request");
+      await user.click(logoutButton());
+      await vi.waitFor(() => expect(answer).toBeDefined());
+      const pendingLogout = request.mock.results[0]!.value as Promise<unknown>;
+      const logoutSettled = pendingLogout.catch(() => undefined);
+      api.user = null;
+      await act(() => loadTasks().catch(() => undefined));
+      await logIn(user, "demo2");
+      await act(loadTasks);
+
+      answer!(lateResponse());
+      await act(() => logoutSettled);
+
+      expectTab("Diario", "/diary");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(cached()).toEqual([[{ title: "Task of demo2" }]]);
+    });
   });
 
   describe("changing user", () => {

@@ -60,16 +60,20 @@ export function AuthGate({ renderLogin, renderApp }: AuthGateProps) {
     // React renders between two clicks, so the state is up to date on the second.
     if (state.status === "authenticated" && state.loggingOut) return;
     dispatch({ type: "logout-started" });
+    const controller = new AbortController();
+    // A logout belongs to its session: once that is lost, a late answer must not
+    // touch the next one.
+    const unsubscribe = apiClient.onSessionLost(() => controller.abort());
     try {
-      await logout(apiClient);
+      await logout(apiClient, { signal: controller.signal });
       queryClient.clear();
       dispatch({ type: "logged-out" });
-    } catch (error) {
-      // A 401 means there was no session left: the client already cleared the cache.
-      // Otherwise the cookie may be alive, so the user is not shown as logged out.
-      dispatch({
-        type: isUnauthenticated(error) ? "logged-out" : "logout-failed",
-      });
+    } catch {
+      // Aborted means that the session is already lost, as when the logout itself
+      // gets a 401. Otherwise the cookie may be alive: not shown as logged out.
+      if (!controller.signal.aborted) dispatch({ type: "logout-failed" });
+    } finally {
+      unsubscribe();
     }
   }
 

@@ -20,19 +20,22 @@ export function LoginPage({ sessionExpired, onLoggedIn }: LoginPageProps) {
   const queryClient = useQueryClient();
   const [values, setValues] = useState({ username: "", password: "" });
   const [fieldErrors, setFieldErrors] = useState<LoginFieldErrors>({});
-  const [error, setError] = useState<string>();
+  // The message above the form: it starts as the expiry notice, if any.
+  const [error, setError] = useState<string | undefined>(
+    sessionExpired ? messages.sessionExpired : undefined,
+  );
   const [submitting, setSubmitting] = useState(false);
   // A ref, not the state: two submissions may happen before the next render.
   const inFlight = useRef(false);
   const usernameRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
-  const notice =
-    error ?? (sessionExpired ? messages.sessionExpired : undefined);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (inFlight.current) return;
 
+    // Whatever is shown above the form belongs to an earlier attempt.
+    setError(undefined);
     const errors = validateLogin(values);
     setFieldErrors(errors);
     if (errors.username) return usernameRef.current?.focus();
@@ -40,7 +43,6 @@ export function LoginPage({ sessionExpired, onLoggedIn }: LoginPageProps) {
 
     inFlight.current = true;
     setSubmitting(true);
-    setError(undefined);
     try {
       await login(apiClient, values);
       // Every session starts without data.
@@ -75,7 +77,8 @@ export function LoginPage({ sessionExpired, onLoggedIn }: LoginPageProps) {
   function fieldError(field: LoginField) {
     return (
       fieldErrors[field] && (
-        <p id={`${field}-error`} className="field-error">
+        // An alert, because focusing the field says nothing if it already had it.
+        <p id={`${field}-error`} role="alert" className="field-error">
           {fieldErrors[field]}
         </p>
       )
@@ -85,9 +88,9 @@ export function LoginPage({ sessionExpired, onLoggedIn }: LoginPageProps) {
   return (
     <main className="login">
       <h1>{messages.appTitle}</h1>
-      {notice && (
+      {error && (
         <p role="alert" className="error">
-          {notice}
+          {error}
         </p>
       )}
       {/* noValidate: native messages follow the browser language, not ours. */}

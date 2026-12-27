@@ -15,8 +15,11 @@ export async function login(
   );
 }
 
-export function logout(client: ApiClient): Promise<void> {
-  return client.request("/auth/logout", { method: "POST" });
+export function logout(
+  client: ApiClient,
+  { signal }: Pick<RequestOptions, "signal"> = {},
+): Promise<void> {
+  return client.request("/auth/logout", { method: "POST", signal });
 }
 
 export async function fetchCurrentUser(

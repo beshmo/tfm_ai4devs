@@ -79,6 +79,12 @@ Ante credenciales rechazadas, la interfaz SHALL permanecer en la pantalla de acc
 - **WHEN** el acceso se rechaza por credenciales
 - **THEN** el usuario escrito se conserva, la contraseña queda vacía y con el foco, y se puede volver a enviar
 
+#### Scenario: Previous message is dropped on submission
+
+- **GIVEN** se muestra el aviso de sesión caducada o un error general de un intento anterior
+- **WHEN** la usuaria envía el formulario
+- **THEN** ese mensaje desaparece desde ese momento, haya petición en curso o un campo incorrecto
+
 ### Requirement: Lockout message
 
 Cuando la API bloquea el acceso por demasiados intentos, la interfaz SHALL decirlo con un mensaje distinto al de credenciales incorrectas, con el tiempo de espera aproximado si la API lo indica, y SHALL permitir intentarlo con otro usuario.
@@ -165,6 +171,12 @@ El formulario de acceso SHALL poder usarse solo con teclado, con cada campo asoc
 - **WHEN** el acceso se rechaza
 - **THEN** el mensaje está en una región de alerta; y un error de campo queda asociado a su campo, marcado como no válido
 
+#### Scenario: Field error with the field already focused
+
+- **GIVEN** el foco está en la contraseña, vacía
+- **WHEN** se envía el formulario con Intro
+- **THEN** el error del campo se anuncia en una región de alerta
+
 #### Scenario: Focus after login
 
 - **WHEN** el inicio de sesión termina bien
@@ -213,6 +225,12 @@ Cuando cualquier operación recibe `401` con el marco abierto, la interfaz SHALL
 
 - **WHEN** varias peticiones reciben `401` a la vez
 - **THEN** se muestra una sola pantalla de acceso con un solo aviso
+
+#### Scenario: Late answer to a logout of a lost session
+
+- **GIVEN** un cierre de sesión está en curso, la sesión se pierde y se inicia otra
+- **WHEN** llega la respuesta de aquel cierre
+- **THEN** la sesión nueva sigue abierta, con sus datos y sin mensajes de error
 
 ### Requirement: No data from a previous session
 

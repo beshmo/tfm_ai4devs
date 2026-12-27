@@ -134,6 +134,53 @@ describe("LoginPage", () => {
     expect(screen.queryByText(EXPIRED)).not.toBeInTheDocument();
   });
 
+  it("drops the expiry notice while the first submission is pending", async () => {
+    let answer!: (response: Response) => void;
+    loginAnswers(() => new Promise<Response>((resolve) => (answer = resolve)));
+    const { user } = renderPage({ sessionExpired: true });
+
+    await send(user);
+
+    expect(submit()).toHaveAccessibleName("Entrando…");
+    expect(screen.queryByText(EXPIRED)).not.toBeInTheDocument();
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    answer(rejected());
+    await screen.findByText(REJECTED);
+  });
+
+  it("drops the expiry notice on a submission with invalid fields", async () => {
+    const { user } = renderPage({ sessionExpired: true });
+
+    await send(user, "demo", "");
+
+    expect(screen.queryByText(EXPIRED)).not.toBeInTheDocument();
+  });
+
+  it("drops the previous rejection when a field is then invalid", async () => {
+    loginAnswers(rejected);
+    const { user } = renderPage();
+    await send(user);
+    await screen.findByText(REJECTED);
+
+    await user.click(submit());
+
+    expect(password()).toHaveAccessibleDescription("Escribe tu contraseña.");
+    expect(screen.queryByText(REJECTED)).not.toBeInTheDocument();
+  });
+
+  it("announces a field error when its field already has the focus", async () => {
+    const { user } = renderPage();
+
+    await user.keyboard("demo");
+    await user.tab();
+    await user.keyboard("{Enter}");
+
+    expect(password()).toHaveFocus();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Escribe tu contraseña.",
+    );
+  });
+
   it.each([
     ["both fields empty", "", "", "Usuario", "Escribe tu usuario."],
     ["an empty password", "demo", "", "Contraseña", "Escribe tu contraseña."],
