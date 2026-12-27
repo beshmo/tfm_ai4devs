@@ -389,8 +389,8 @@ erDiagram
 
 ```mermaid
 flowchart TB
-    app["App<br/>QueryClientProvider · Router · ThemeProvider (prefers-color-scheme)"]
-    auth["AuthGate<br/>GET /auth/me → LoginPage o Shell"]
+    app["App<br/>QueryClientProvider · contexto del cliente HTTP · Router"]
+    auth["AuthGate<br/>GET /auth/me → cargando · error y reintento · LoginPage · Shell"]
     login["LoginPage"]
     shell["AppShell<br/>Header (SummaryCounters · LogoutButton) · Tabs · ToastHost"]
 
@@ -426,6 +426,15 @@ flowchart TB
     tdetail --> confirm
     olist --> confirm
 ```
+
+El tema claro u oscuro es solo CSS (variables y `prefers-color-scheme`), sin `ThemeProvider`. `AuthGate` tiene cuatro estados, en un reductor propio fuera de la caché de TanStack Query:
+
+| Estado          | Se muestra                                      | Se llega desde                                                                          |
+| --------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `checking`      | Aviso de carga                                  | Arranque; "Reintentar"                                                                  |
+| `unavailable`   | Error de conexión y "Reintentar"                | `GET /auth/me` con cualquier fallo que no sea `401`                                     |
+| `anonymous`     | `LoginPage`, con o sin aviso de sesión caducada | `401` al arrancar, cierre correcto (sin aviso) o `401` con el marco abierto (con aviso) |
+| `authenticated` | `AppShell`                                      | `me` `200` o inicio de sesión correcto                                                  |
 
 | Componente / pieza              | Responsabilidad                                                                                                                                   | Requisitos              |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
