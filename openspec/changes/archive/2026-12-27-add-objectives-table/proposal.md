@@ -28,6 +28,7 @@ Fuera de alcance: la tabla `task` y cualquier relación con ella (E4-1.1); entid
 ## Impact
 
 - Código: `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<marca>_add_objectives/`, `apps/api/prisma/seed.ts` y tests en `apps/api/test/integration/`. Nada en `apps/api/src/`, `apps/web` ni `packages/shared`.
+- Configuración de tests: `apps/api/package.json` y `apps/api/jest.config.js`, para que el límite de 30 s de los tests de integración se aplique de verdad.
 - Despliegue: `migrate-seed` aplica la migración y siembra los objetivos en el siguiente arranque, sin cambios en compose ni en la imagen. La migración solo añade una tabla.
 - Dependencias: ninguna nueva.
 - Documentación: `CLAUDE.md` y `docs/modelo-de-datos.md` §9.
