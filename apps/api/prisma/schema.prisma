@@ -13,7 +13,26 @@ model AppUser {
   passwordHash String   @map("password_hash")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
+  objectives Objective[]
+
   @@map("app_user")
+}
+
+model Objective {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  title       String    @db.VarChar(200)
+  description String?   @db.VarChar(2000)
+  measurement String?   @db.VarChar(2000)
+  archivedAt  DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user AppUser @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([id, userId])
+  @@index([userId])
+  @@map("objective")
 }
 
 model Session {

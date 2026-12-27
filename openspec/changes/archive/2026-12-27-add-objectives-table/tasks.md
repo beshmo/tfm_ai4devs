@@ -1,0 +1,29 @@
+# Tasks
+
+Criterios heredados de [E5-1](../../../docs/backlog/E5-objetivos/us-crear-y-editar-objetivos.md): **criterio 2** (título obligatorio, como red de seguridad en la base) → 1.1, 1.3 y 1.4; **criterio 9** (privacidad por usuaria: dueña obligatoria y objetivos propios) → 1.1, 1.3, 2.1 y 2.3. DoD específico: título en blanco rechazado → 1.4; _seed_ idempotente → 2.1 y 2.3.
+
+Los tests de integración se ejecutan con `make test-integration-ci`: usa un contenedor desechable y no toca la base de desarrollo. No se escribe ninguna contraseña; los tests las generan en cada ejecución.
+
+## 1. Tabla `objective` (TDD)
+
+- [x] 1.1 Escribir `apps/api/test/integration/objective-table.int-spec.ts`, con `resetDatabase()` en `beforeEach`, `$executeRaw` parametrizado y `updated_at` siempre indicado en el SQL (diseño, decisión 7). Un test por escenario de `specs/objective-persistence/spec.md`: título vacío, de solo espacios, `NULL` y de 201 caracteres rechazados, cada uno con su código; `UPDATE` a un título de solo espacios rechazado y título conservado; título de 200 caracteres aceptado; `description` y `measurement` de 2001 caracteres rechazados; objetivo solo con título aceptado, con `id` y `created_at` generados y el resto a `NULL`; dos objetivos con el mismo título aceptados; `user_id` inexistente y `NULL` rechazados; borrado de una usuaria con objetivos rechazado y ambas filas presentes; índice único sobre `(id, user_id)` e índice sobre `user_id` en `pg_indexes`. Verificación: `make test-integration-ci` falla porque la relación `objective` no existe.
+- [x] 1.2 Ampliar `apps/api/test/integration/migrations.int-spec.ts` para que la base recién migrada contenga también `objective`; los tests de repetición y de deriva no cambian. Verificación: el test ampliado falla porque falta la tabla.
+- [x] 1.3 Añadir `Objective` a `apps/api/prisma/schema.prisma` según `docs/modelo-de-datos.md` §4, sin `tasks Task[]`, y `objectives Objective[]` a `AppUser`. Generar la migración sin aplicarla, contra una base desechable: `apps/api/scripts/with-throwaway-postgres.sh pnpm --filter @diario/api exec prisma migrate dev --create-only --name add_objectives`. Revisar el SQL: `gen_random_uuid()`, `ON DELETE RESTRICT`, longitudes, `updated_at` sin valor por defecto, `UNIQUE (id, user_id)` e índice por `user_id`; ninguna sentencia sobre `app_user` ni `session`. Verificación: con `make test-integration-ci`, pasan los tests de 1.1 y 1.2 salvo los de título vacío o de solo espacios, que siguen fallando, y el test de deriva pasa.
+- [x] 1.4 Añadir a mano al final de esa migración, con un comentario en inglés, la restricción `objective_title_not_blank` con `CHECK (btrim("title") <> '')`. Verificación: `make test-integration-ci` pasa los tests de 1.1 y 1.2, incluidos los de título en blanco y el de deriva.
+
+## 2. Objetivos ficticios en el _seed_ (TDD)
+
+- [x] 2.1 Ampliar `apps/api/test/integration/seed.int-spec.ts` con los escenarios de `specs/seed-data/spec.md`: `demo` con dos objetivos (uno completo y otro solo con título) y `demo2` con uno, cada cual con su dueña; mismos `id` en otra base; dos ejecuciones dejan todas las columnas iguales, incluido `updated_at`; un objetivo editado y otro archivado conservan sus valores y su `updated_at`; un objetivo ajeno al _seed_ no cambia; uno borrado reaparece con el mismo `id` y sus valores iniciales sin tocar los demás; con una `demo` ya existente con otro `id`, sus objetivos apuntan a ese `id`. Verificación: `make test-integration-ci` falla porque el _seed_ no crea objetivos.
+- [x] 2.2 Adaptar los tests existentes a la nueva foránea. En `seed.int-spec.ts`, "recovers the users after the table is emptied" borra `objective` antes que `app_user` y comprueba también los `id` y la dueña de los objetivos recuperados. En `seed-main.int-spec.ts`, los casos sin contraseñas comprueban además que `objective` queda vacía, y el de dos ejecuciones, que hay tres objetivos. Los demás ficheros no necesitan cambios (diseño, "Efecto en los tests existentes"). Verificación: `make test-integration-ci` sigue en rojo solo en `seed.int-spec.ts` y `seed-main.int-spec.ts`, por los objetivos que el _seed_ aún no crea.
+- [x] 2.3 Ampliar `apps/api/prisma/seed.ts`: constante exportada `SEED_OBJECTIVES` con los UUID y textos del diseño (decisión 5), `seedUser` devuelve también el `id` real de la fila, y cada objetivo se crea con `upsert` por `id` y `update: {}`. Se mantienen la firma de `runSeed`, `SeedResult` y la salida por consola; no se importa nada de `src/`; un comentario en inglés explica por qué `update` está vacío. Verificación: `make test-integration-ci` en verde, incluidos los tests anteriores del _seed_.
+- [x] 2.4 Documentar el cambio, de forma breve. En `CLAUDE.md`: la tabla `objective` en "Project state" y, en "Seed", los objetivos ficticios, que el _seed_ solo crea los que faltan y nunca revierte ediciones, y que uno borrado reaparece en la siguiente ejecución. En `docs/modelo-de-datos.md` §9: la misma regla para los objetivos (`update` vacío), sin tocar las decisiones de §10. Verificación: `pnpm prettier --check .` pasa y lo escrito coincide con los tests de 2.1.
+
+## 3. Comprobación final
+
+- [x] 3.1 Ejecutar `make validate`, `make test` y `make test-integration-ci`. Verificación: los tres terminan sin errores.
+- [x] 3.2 Repasar el diff frente al análisis OWASP del diseño y al alcance: sin contraseñas ni datos personales, sin `$executeRawUnsafe`, sin cambios en `apps/api/src/`, `apps/web` ni `packages/shared`, y sin nada de `task`. Verificación: `git diff --stat main` y `git status --short` solo muestran los ficheros previstos en `proposal.md` y los de este change.
+
+## Workflow follow-up
+
+- Abrir la PR a `main` desde `feature/add-objectives-table` y archivar el change tras la revisión (crea la spec `objective-persistence`).
+- La base de desarrollo no se toca en este change; para actualizarla: `make db-migrate` y `make db-seed`.

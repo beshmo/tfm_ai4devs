@@ -33,6 +33,13 @@ describe("seed entry point", () => {
       SELECT count(*) AS n FROM app_user`
       )[0].n,
     );
+  const countObjectives = async () =>
+    Number(
+      (
+        await prisma.$queryRaw<{ n: bigint }[]>`
+      SELECT count(*) AS n FROM objective`
+      )[0].n,
+    );
 
   beforeEach(() => resetDatabase());
   afterAll(() => prisma.$disconnect());
@@ -44,6 +51,7 @@ describe("seed entry point", () => {
     expect(run.stderr).toContain("SEED_USER1_PASSWORD");
     expect(run.stderr).toContain("SEED_USER2_PASSWORD");
     expect(await count()).toBe(0);
+    expect(await countObjectives()).toBe(0);
   });
 
   it("fails and writes nothing, not even demo, when one variable is missing", async () => {
@@ -52,9 +60,10 @@ describe("seed entry point", () => {
     expect(run.status).not.toBe(0);
     expect(run.stderr).toContain("SEED_USER2_PASSWORD");
     expect(await count()).toBe(0);
+    expect(await countObjectives()).toBe(0);
   });
 
-  it("fails when a variable is defined but empty", () => {
+  it("fails when a variable is defined but empty", async () => {
     const run = runSeedProcess({
       SEED_USER1_PASSWORD: "",
       SEED_USER2_PASSWORD: "x",
@@ -62,6 +71,7 @@ describe("seed entry point", () => {
 
     expect(run.status).not.toBe(0);
     expect(run.stderr).toContain("SEED_USER1_PASSWORD");
+    expect(await countObjectives()).toBe(0);
   });
 
   it("seeds both users and prints neither passwords nor hashes", async () => {
@@ -94,5 +104,6 @@ describe("seed entry point", () => {
     expect(second.status).toBe(0);
     expect(second.stdout).toContain("demo unchanged");
     expect(await count()).toBe(2);
+    expect(await countObjectives()).toBe(3);
   });
 });

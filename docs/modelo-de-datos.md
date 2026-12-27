@@ -637,6 +637,7 @@ A la escala de RNF-3 (300 entradas, unos 1 000 elementos, 600 tareas, unas 100 c
 El _seed_ (`apps/api/prisma/seed.ts`) se ejecuta en cada despliegue y tiene que ser **idempotente** (ADR-0001): si se pierde el volumen en Kubernetes, vuelve a dejar la base igual.
 
 - Usa **UUID fijos** escritos en el propio _seed_ para todas las filas y `upsert` por esa clave; para las tareas, además, por `(user_id, number)`, y para las competencias, por `(user_id, name_key)`. Ejecutarlo dos veces no duplica nada.
+- Los objetivos sembrados usan `upsert` por `id` con `update` vacío: el _seed_ solo crea los que faltan y nunca revierte lo que una usuaria haya editado. Uno borrado reaparece en la siguiente ejecución.
 - Deja `task_code_sequence.last_number` igual al mayor `number` sembrado de cada usuaria (`GREATEST(last_number, max(number))`, para no bajarlo nunca).
 - Crea las dos usuarias de prueba con contraseñas tomadas de variables de entorno (`SEED_USER1_PASSWORD`, `SEED_USER2_PASSWORD`), hasheadas con Argon2id; ningún secreto en el repositorio (RNF-7).
 - Los datos de la usuaria principal cubren los ejemplos de aceptación del PRD (fusión, relleno de fechas pasadas, tareas sin entradas, objetivo archivado con trabajo en el periodo, empates del informe) para que el test byte a byte de RF-39 tenga sobre qué ejecutarse.

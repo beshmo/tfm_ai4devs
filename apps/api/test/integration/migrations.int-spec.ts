@@ -12,7 +12,7 @@ const apiDir = resolve(__dirname, "../..");
 describe("migrations", () => {
   const url = process.env.TEST_DATABASE_URL as string;
 
-  it("deploys on an empty database and creates the access tables", async () => {
+  it("deploys on an empty database and creates the tables", async () => {
     const fresh = await createTempDatabase();
     const prisma = new PrismaClient({ datasourceUrl: fresh });
     try {
@@ -20,7 +20,9 @@ describe("migrations", () => {
       const rows = await prisma.$queryRaw<{ tablename: string }[]>`
         SELECT tablename FROM pg_tables WHERE schemaname = 'public'`;
       const names = rows.map((r) => r.tablename);
-      expect(names).toEqual(expect.arrayContaining(["app_user", "session"]));
+      expect(names).toEqual(
+        expect.arrayContaining(["app_user", "objective", "session"]),
+      );
     } finally {
       await prisma.$disconnect();
       await dropTempDatabase(fresh);
