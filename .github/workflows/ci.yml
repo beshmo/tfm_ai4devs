@@ -1,0 +1,46 @@
+name: CI
+
+# Runs `make ci` on every pull request and on every push to `main` (merges
+# included). It never publishes nor deploys: see images.yml for the images.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A new push cancels the previous run of the same pull request. Runs on `main`
+# get a group of their own, so none of them is cancelled.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: make ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read Node and pnpm versions from the API Dockerfile
+        id: versions
+        run: |
+          node_version="$(sed -nE 's/^ARG NODE_IMAGE=node:([0-9.]+).*/\1/p' apps/api/Dockerfile)"
+          pnpm_version="$(sed -nE 's/^ARG PNPM_VERSION=([0-9.]+)$/\1/p' apps/api/Dockerfile)"
+          : "${node_version:?not found in apps/api/Dockerfile}"
+          : "${pnpm_version:?not found in apps/api/Dockerfile}"
+          echo "node=${node_version}" >> "$GITHUB_OUTPUT"
+          echo "pnpm=${pnpm_version}" >> "$GITHUB_OUTPUT"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: ${{ steps.versions.outputs.pnpm }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ steps.versions.outputs.node }}
+          cache: pnpm
+      - name: Run make ci
+        run: make ci

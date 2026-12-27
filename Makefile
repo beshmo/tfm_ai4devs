@@ -1,5 +1,6 @@
 # Developer and CI tasks. Run `make help` for the list.
-# Mirrors what .github/workflows/images.yml and the git hooks run.
+# .github/workflows/ci.yml runs `make ci`; the other targets mirror what
+# .github/workflows/images.yml and the git hooks run.
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
