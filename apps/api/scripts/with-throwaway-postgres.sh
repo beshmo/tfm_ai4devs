@@ -38,7 +38,15 @@ database="diario_ci"
 timeout_seconds=60
 
 # Registered before `docker run`, so an early interruption leaves nothing behind.
-cleanup() { docker rm -f -v "$name" >/dev/null 2>&1; }
+cleanup() {
+  # A second Ctrl-C or SIGTERM must not interrupt the removal. Ignoring the signals is
+  # not enough, the Docker CLI catches them again: run it outside this process group.
+  # Without setsid (macOS) it is removed anyway, but a second signal can leave it.
+  trap '' INT TERM
+  local detach=""
+  command -v setsid >/dev/null && detach="setsid -w"
+  $detach docker rm -f -v "$name" >/dev/null 2>&1
+}
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
