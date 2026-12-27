@@ -1,5 +1,6 @@
 # Developer and CI tasks. Run `make help` for the list.
-# Mirrors what .github/workflows/images.yml and the git hooks run.
+# .github/workflows/ci.yml runs `make ci`; some other targets mirror what
+# .github/workflows/images.yml and the git hooks run.
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
@@ -16,7 +17,7 @@ GIT_SHA       := $(shell git rev-parse HEAD 2>/dev/null || echo dev)
 IMAGE_TAG     ?= $(GIT_SHA)
 
 .PHONY: help install ci format format-check lint typecheck validate \
-        build test test-unit test-contract test-integration test-all \
+        build test test-unit test-contract test-integration test-integration-ci test-all \
         db-up db-down db-generate db-migrate db-migrate-dev db-seed \
         image image-check start start-dev start-web compose-up compose-down clean
 
@@ -75,6 +76,10 @@ test-contract: ## Contract tests only (supertest)
 test-integration: db-up ## Integration tests against real PostgreSQL
 	$(PNPM) --filter $(API) test:integration
 
+# Used by `ci`: its own container, so it needs no `.env` and leaves the development database alone.
+test-integration-ci: ## Integration tests against a throwaway PostgreSQL (needs Docker, no .env)
+	apps/api/scripts/with-throwaway-postgres.sh $(PNPM) --filter $(API) test:integration
+
 test-all: test test-integration ## Every test suite
 
 ## --- Database ------------------------------------------------------------
@@ -113,7 +118,7 @@ image-check: image ## Build the image and verify it (non-root, no sources/secret
 
 ## --- Pipeline ------------------------------------------------------------
 
-ci: install validate build test image-check ## Full CI pipeline (what a PR must pass)
+ci: install validate build test test-integration-ci image-check ## Full CI pipeline (what a PR must pass)
 
 clean: ## Remove build output
 	rm -rf apps/api/dist

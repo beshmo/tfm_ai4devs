@@ -145,19 +145,19 @@ Detalle completo (diagramas de contexto, capas, secuencia, datos, despliegue y C
 
 ### **2.2. Descripción de componentes principales:**
 
-| Componente                                 | Tecnología                                                   | Responsabilidad                                                                                                                                                                                                                      |
-| ------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Frontend (`apps/web`)**                  | React + Vite, TanStack Query, TypeScript; servido por nginx  | Las cuatro pestañas (Diario, Tareas, Objetivos, Informe), cabecera con resumen en vivo, mensajes y confirmaciones en la página, tema claro/oscuro y diseño adaptado a pantallas estrechas. Genera el PDF en el navegador             |
-| **API REST (`apps/api`)**                  | NestJS sobre Node.js, TypeScript                             | Expone `/api` (entradas, tareas, objetivos, competencias, resumen, informe, autenticación) y traduce HTTP a casos de uso                                                                                                             |
-| ↳ Capa de dominio                          | TypeScript puro                                              | Entidades (`Entry`, `Task`, `Objective`…) y las reglas: `EntryMerger` (fusión, reemplazo y marcas `changedFields`), `TaskStateProjector` (protección por fecha y recálculo), `SkillNormalizer`, `ReportBuilder` y `MarkdownRenderer` |
-| ↳ Capa de aplicación                       | TypeScript puro                                              | Un caso de uso por operación (`SaveDailyEntry`, `DeleteEntry`, `UpdateTask`, `GeneratePeriodReport`…), cada uno en una transacción a través del puerto `UnitOfWork`; el límite de intentos de login es `LoginAttemptLimiter`         |
-| ↳ Capa de infraestructura                  | Prisma, `express-session` + `connect-pg-simple`, Argon2      | Repositorios sobre PostgreSQL, secuencia atómica de ID de tarea por usuaria, almacén de sesiones y hash de contraseñas                                                                                                               |
-| ↳ Capa de interfaz                         | Controllers, guards y pipes de NestJS                        | `SessionGuard` (`401` sin sesión, caducidad a los 30 min), validación con zod y traducción de errores de dominio a HTTP                                                                                                              |
-| **Paquete compartido (`packages/shared`)** | TypeScript, zod                                              | `kernel`: TypeScript puro con `CalendarDate`, `Period`, el cálculo del periodo y `TaskStatus`, usado por los dos lados y por el dominio. `contracts`: esquemas zod y tipos de los DTO, que el dominio y la aplicación no importan    |
-| **Base de datos**                          | PostgreSQL                                                   | Datos del diario y sesiones; restricciones de unicidad, `CHECK` y `RESTRICT` como red de seguridad de las reglas; _seed_ idempotente con dos usuarias de prueba                                                                      |
-| **Contenedores y orquestación**            | Docker, `docker compose`, Kubernetes (DOKS), ingress-nginx   | Entorno local reproducible para el revisor y despliegue en la nube (`Deployment`, `StatefulSet` + `PVC`, `Ingress`, `Job` de migraciones y _seed_)                                                                                   |
-| **CI**                                     | GitHub Actions, GHCR                                         | Lint, tests (Jest, Vitest, Playwright), `pnpm audit`, construcción y publicación de las imágenes de `api` y `web`                                                                                                                    |
-| **Tests**                                  | Jest + supertest, Vitest + React Testing Library, Playwright | Unitarios de dominio, integración contra PostgreSQL real, contrato HTTP, componentes y E2E del flujo principal                                                                                                                       |
+| Componente                                 | Tecnología                                                   | Responsabilidad                                                                                                                                                                                                                                      |
+| ------------------------------------------ | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Frontend (`apps/web`)**                  | React + Vite, TanStack Query, TypeScript; servido por nginx  | Las cuatro pestañas (Diario, Tareas, Objetivos, Informe), cabecera con resumen en vivo, mensajes y confirmaciones en la página, tema claro/oscuro y diseño adaptado a pantallas estrechas. Genera el PDF en el navegador                             |
+| **API REST (`apps/api`)**                  | NestJS sobre Node.js, TypeScript                             | Expone `/api` (entradas, tareas, objetivos, competencias, resumen, informe, autenticación) y traduce HTTP a casos de uso                                                                                                                             |
+| ↳ Capa de dominio                          | TypeScript puro                                              | Entidades (`Entry`, `Task`, `Objective`…) y las reglas: `EntryMerger` (fusión, reemplazo y marcas `changedFields`), `TaskStateProjector` (protección por fecha y recálculo), `SkillNormalizer`, `ReportBuilder` y `MarkdownRenderer`                 |
+| ↳ Capa de aplicación                       | TypeScript puro                                              | Un caso de uso por operación (`SaveDailyEntry`, `DeleteEntry`, `UpdateTask`, `GeneratePeriodReport`…), cada uno en una transacción a través del puerto `UnitOfWork`; el límite de intentos de login es `LoginAttemptLimiter`                         |
+| ↳ Capa de infraestructura                  | Prisma, `express-session` + `connect-pg-simple`, Argon2      | Repositorios sobre PostgreSQL, secuencia atómica de ID de tarea por usuaria, almacén de sesiones y hash de contraseñas                                                                                                                               |
+| ↳ Capa de interfaz                         | Controllers, guards y pipes de NestJS                        | `SessionGuard` (`401` sin sesión, caducidad a los 30 min), validación con zod y traducción de errores de dominio a HTTP                                                                                                                              |
+| **Paquete compartido (`packages/shared`)** | TypeScript, zod                                              | `kernel`: TypeScript puro con `CalendarDate`, `Period`, el cálculo del periodo y `TaskStatus`, usado por los dos lados y por el dominio. `contracts`: esquemas zod y tipos de los DTO, que el dominio y la aplicación no importan                    |
+| **Base de datos**                          | PostgreSQL                                                   | Datos del diario y sesiones; restricciones de unicidad, `CHECK` y `RESTRICT` como red de seguridad de las reglas; _seed_ idempotente con dos usuarias de prueba                                                                                      |
+| **Contenedores y orquestación**            | Docker, `docker compose`, Kubernetes (DOKS), ingress-nginx   | Entorno local reproducible para el revisor y despliegue en la nube (`Deployment`, `StatefulSet` + `PVC`, `Ingress`, `Job` de migraciones y _seed_)                                                                                                   |
+| **CI**                                     | GitHub Actions, GHCR                                         | Hoy: `make ci` (validación, compilación, tests con Jest y Vitest, tests de integración contra PostgreSQL y comprobación de la imagen `api`) y construcción y publicación de las imágenes de `api` y `web`. Previsto: E2E (Playwright) y `pnpm audit` |
+| **Tests**                                  | Jest + supertest, Vitest + React Testing Library, Playwright | Unitarios de dominio, integración contra PostgreSQL real, contrato HTTP, componentes y E2E del flujo principal                                                                                                                                       |
 
 ### **2.3. Descripción de alto nivel del proyecto y estructura de ficheros**
 
@@ -189,7 +189,7 @@ El proyecto es un **monorepo `pnpm`** (sin Nx ni Turborepo) con tres paquetes: l
 ├── deploy/
 │   ├── compose/                  # docker compose (local y revisor)
 │   └── k8s/                      # manifiestos para DOKS
-├── .github/workflows/            # CI: lint, tests, audit, build y push de imágenes
+├── .github/workflows/            # CI: make ci, build y push de imágenes (previsto: E2E, audit)
 ├── docs/                         # PRD, arquitectura, modelo de datos, API, backlog y ADR
 ├── openspec/                     # especificaciones y cambios en curso (OpenSpec)
 └── .claude/, .husky/             # comandos y hooks de Claude Code; hooks de Git
@@ -212,7 +212,7 @@ El producto se compone de tres contenedores (`web`, `api` y `postgres`) y se eje
 ```mermaid
 flowchart LR
     dev(["Desarrolladora"]) -- "push / PR" --> gh["GitHub"]
-    gh --> ci["GitHub Actions<br/>build de imágenes"]
+    gh --> ci["GitHub Actions<br/>make ci y build de imágenes<br/>(previsto: E2E, audit)"]
     ci -- "solo main<br/>tag = SHA" --> ghcr[("GHCR<br/>imágenes api y web")]
 
     subgraph local["Local y revisor: docker compose"]
@@ -250,30 +250,35 @@ Las imágenes se construyen siempre con el **contexto en la raíz del monorepo**
 
 #### Integración continua
 
+Para la integración continua hay dos workflows independientes. [`.github/workflows/ci.yml`](.github/workflows/ci.yml) se ejecuta en cada _pull request_ y en cada _push_ a `main` (incluidos los _merges_) y lanza `make ci`, el mismo comando que en local (ver [Tareas con `make`](#tareas-con-make)), con las versiones de Node y pnpm de `apps/api/Dockerfile`. Solo tiene permiso de lectura, no usa secretos y no publica ni despliega. Incluye los tests de integración, contra un PostgreSQL desechable (`make test-integration-ci`), pero no los E2E ni `pnpm audit`, así que un check en verde no cubre estos dos.
+
 El workflow [`.github/workflows/images.yml`](.github/workflows/images.yml) se ejecuta en cada _push_ y _pull request_:
 
 1. Construye las imágenes de cada componente (el job `build`, sin publicar nada).
 2. Solo en `main`, inicia sesión en **GHCR** con el `GITHUB_TOKEN` y publica cada imagen con el **SHA del commit** como etiqueta (el job `publish`).
 
-El workflow usa permisos mínimos (`contents: read` por defecto y `packages: write` únicamente en el job que publica), fija las acciones por SHA y **no despliega** nunca en el clúster. Las imágenes se construyen solo desde CI, no se publican a mano. Antes de construir, el pipeline previsto también ejecuta _lint_, tests y `pnpm audit` (ver [`docs/arquitectura.md`](docs/arquitectura.md) §8.3).
+El workflow usa permisos mínimos (`contents: read` por defecto y `packages: write` únicamente en el job que publica), fija las acciones por SHA y **no despliega** nunca en el clúster. Las imágenes se construyen solo desde CI, no se publican a mano. `images.yml` no espera al resultado de `ci.yml`. El pipeline previsto en [`docs/arquitectura.md`](docs/arquitectura.md) §8.3 añade además los E2E y `pnpm audit`, que hoy no se ejecutan en CI.
 
 #### Tareas con `make`
 
 El [`Makefile`](Makefile) de la raíz agrupa las tareas habituales para que en local se ejecute lo mismo que en CI (`make help` las lista; requiere GNU Make y `pnpm`):
 
-| Comando                  | Qué hace                                                                                        |
-| ------------------------ | ----------------------------------------------------------------------------------------------- |
-| `make install`           | Instala las dependencias con `pnpm install --frozen-lockfile`.                                  |
-| `make validate`          | Validación estática: `format-check` (Prettier), `lint` (ESLint) y `typecheck` (`tsc --noEmit`). |
-| `make build`             | Genera el cliente de Prisma y compila la API (`nest build`).                                    |
-| `make test`              | Tests unitarios y de contrato (sin Docker, igual que el hook `pre-commit`).                     |
-| `make test-integration`  | Levanta PostgreSQL (`db-up`) y ejecuta los tests de integración. Requiere Docker y `.env`.      |
-| `make db-up` / `db-down` | Arranca o detiene PostgreSQL local con `docker compose`.                                        |
-| `make db-migrate`        | Aplica las migraciones pendientes (`db-migrate-dev` crea nuevas).                               |
-| `make image`             | Construye la imagen Docker de la API; `make image-check` además ejecuta `check-image.sh`.       |
-| `make ci`                | Pipeline completo: `install`, `validate`, `build`, `test` e `image-check`.                      |
+| Comando                    | Qué hace                                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------------------- |
+| `make install`             | Instala las dependencias con `pnpm install --frozen-lockfile`.                                    |
+| `make validate`            | Validación estática: `format-check` (Prettier), `lint` (ESLint) y `typecheck` (`tsc --noEmit`).   |
+| `make build`               | Genera el cliente de Prisma y compila la API (`nest build`).                                      |
+| `make test`                | Tests unitarios y de contrato (sin Docker, igual que el hook `pre-commit`).                       |
+| `make test-integration`    | Levanta PostgreSQL (`db-up`) y ejecuta los tests de integración. Requiere Docker y `.env`.        |
+| `make test-integration-ci` | Los mismos tests de integración contra un PostgreSQL desechable. Requiere Docker; no usa `.env`.  |
+| `make db-up` / `db-down`   | Arranca o detiene PostgreSQL local con `docker compose`.                                          |
+| `make db-migrate`          | Aplica las migraciones pendientes (`db-migrate-dev` crea nuevas).                                 |
+| `make image`               | Construye la imagen Docker de la API; `make image-check` además ejecuta `check-image.sh`.         |
+| `make ci`                  | Pipeline completo: `install`, `validate`, `build`, `test`, `test-integration-ci` e `image-check`. |
 
-`make ci` no ejecuta los tests de integración ni publica imágenes: la publicación en GHCR solo ocurre desde GitHub Actions en `main`.
+`make test-integration` usa el PostgreSQL de desarrollo (el del `.env`) y lo deja en marcha. `make test-integration-ci` arranca en cada ejecución un contenedor propio, con la versión de PostgreSQL de `deploy/compose/docker-compose.yml`, contraseña aleatoria, un puerto libre solo en `127.0.0.1` y los datos en memoria, y lo borra al terminar, sin tocar la base de desarrollo. Por eso `make ci` necesita Docker, pero no `.env`.
+
+`make ci` no publica imágenes: la publicación en GHCR solo ocurre desde GitHub Actions en `main`.
 
 #### Imágenes publicadas en GHCR
 
@@ -312,12 +317,13 @@ El despliegue es **manual** (`kubectl apply`), por decisión explícita de la pr
 
 #### Estado actual
 
-| Pieza                                                        | Estado                                                                                        |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| Imagen `api` multi-etapa y su script de comprobación         | Hecha                                                                                         |
-| Workflow de CI que construye y publica imágenes (solo `api`) | Hecho; se amplía a `web` cuando exista `apps/web`                                             |
-| Imagen `web`, `docker compose` completo y `migrate-seed`     | Pendiente, depende del esqueleto de `web` y de Prisma con su _seed_ (E1-1.2, E1-1.3 y E1-1.6) |
-| Manifiestos de `deploy/k8s/` y primer despliegue en DOKS     | Pendiente, fuera del backlog de historias (cambio de OpenSpec de plataforma propio)           |
+| Pieza                                                    | Estado                                                                                        |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Imagen `api` multi-etapa y su script de comprobación     | Hecha                                                                                         |
+| Workflow `images.yml`: construye y publica imágenes      | Hecho (`api` y `web`)                                                                         |
+| Workflow `ci.yml`: `make ci` en cada PR y push a `main`  | Hecho                                                                                         |
+| Imagen `web`, `docker compose` completo y `migrate-seed` | Pendiente, depende del esqueleto de `web` y de Prisma con su _seed_ (E1-1.2, E1-1.3 y E1-1.6) |
+| Manifiestos de `deploy/k8s/` y primer despliegue en DOKS | Pendiente, fuera del backlog de historias (cambio de OpenSpec de plataforma propio)           |
 
 Los pasos del proceso de despliegue describen el procedimiento previsto y se ajustarán cuando existan los manifiestos.
 
