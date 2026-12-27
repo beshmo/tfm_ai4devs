@@ -156,7 +156,7 @@ Detalle completo (diagramas de contexto, capas, secuencia, datos, despliegue y C
 | **Paquete compartido (`packages/shared`)** | TypeScript, zod                                              | `kernel`: TypeScript puro con `CalendarDate`, `Period`, el cálculo del periodo y `TaskStatus`, usado por los dos lados y por el dominio. `contracts`: esquemas zod y tipos de los DTO, que el dominio y la aplicación no importan    |
 | **Base de datos**                          | PostgreSQL                                                   | Datos del diario y sesiones; restricciones de unicidad, `CHECK` y `RESTRICT` como red de seguridad de las reglas; _seed_ idempotente con dos usuarias de prueba                                                                      |
 | **Contenedores y orquestación**            | Docker, `docker compose`, Kubernetes (DOKS), ingress-nginx   | Entorno local reproducible para el revisor y despliegue en la nube (`Deployment`, `StatefulSet` + `PVC`, `Ingress`, `Job` de migraciones y _seed_)                                                                                   |
-| **CI**                                     | GitHub Actions, GHCR                                         | Lint, tests (Jest, Vitest, Playwright), `pnpm audit`, construcción y publicación de las imágenes de `api` y `web`                                                                                                                    |
+| **CI**                                     | GitHub Actions, GHCR                                         | Hoy: `make ci` (validación, compilación, tests con Jest y Vitest y comprobación de la imagen `api`) y construcción y publicación de las imágenes de `api` y `web`. Previsto: integración, E2E (Playwright) y `pnpm audit`            |
 | **Tests**                                  | Jest + supertest, Vitest + React Testing Library, Playwright | Unitarios de dominio, integración contra PostgreSQL real, contrato HTTP, componentes y E2E del flujo principal                                                                                                                       |
 
 ### **2.3. Descripción de alto nivel del proyecto y estructura de ficheros**
@@ -189,7 +189,7 @@ El proyecto es un **monorepo `pnpm`** (sin Nx ni Turborepo) con tres paquetes: l
 ├── deploy/
 │   ├── compose/                  # docker compose (local y revisor)
 │   └── k8s/                      # manifiestos para DOKS
-├── .github/workflows/            # CI: lint, tests, audit, build y push de imágenes
+├── .github/workflows/            # CI: make ci, build y push de imágenes (previsto: integración, E2E, audit)
 ├── docs/                         # PRD, arquitectura, modelo de datos, API, backlog y ADR
 ├── openspec/                     # especificaciones y cambios en curso (OpenSpec)
 └── .claude/, .husky/             # comandos y hooks de Claude Code; hooks de Git
@@ -212,7 +212,7 @@ El producto se compone de tres contenedores (`web`, `api` y `postgres`) y se eje
 ```mermaid
 flowchart LR
     dev(["Desarrolladora"]) -- "push / PR" --> gh["GitHub"]
-    gh --> ci["GitHub Actions<br/>build de imágenes"]
+    gh --> ci["GitHub Actions<br/>make ci y build de imágenes<br/>(previsto: integración, E2E, audit)"]
     ci -- "solo main<br/>tag = SHA" --> ghcr[("GHCR<br/>imágenes api y web")]
 
     subgraph local["Local y revisor: docker compose"]
@@ -250,12 +250,14 @@ Las imágenes se construyen siempre con el **contexto en la raíz del monorepo**
 
 #### Integración continua
 
+Hay dos workflows independientes. [`.github/workflows/ci.yml`](.github/workflows/ci.yml) se ejecuta en cada _pull request_ y en cada _push_ a `main` (incluidos los _merges_) y lanza `make ci`, el mismo comando que en local (ver [Tareas con `make`](#tareas-con-make)), con las versiones de Node y pnpm de `apps/api/Dockerfile`. Solo tiene permiso de lectura, no usa secretos y no publica ni despliega. No incluye los tests de integración, los E2E ni `pnpm audit`, así que un check en verde no los cubre.
+
 El workflow [`.github/workflows/images.yml`](.github/workflows/images.yml) se ejecuta en cada _push_ y _pull request_:
 
 1. Construye las imágenes de cada componente (el job `build`, sin publicar nada).
 2. Solo en `main`, inicia sesión en **GHCR** con el `GITHUB_TOKEN` y publica cada imagen con el **SHA del commit** como etiqueta (el job `publish`).
 
-El workflow usa permisos mínimos (`contents: read` por defecto y `packages: write` únicamente en el job que publica), fija las acciones por SHA y **no despliega** nunca en el clúster. Las imágenes se construyen solo desde CI, no se publican a mano. Antes de construir, el pipeline previsto también ejecuta _lint_, tests y `pnpm audit` (ver [`docs/arquitectura.md`](docs/arquitectura.md) §8.3).
+El workflow usa permisos mínimos (`contents: read` por defecto y `packages: write` únicamente en el job que publica), fija las acciones por SHA y **no despliega** nunca en el clúster. Las imágenes se construyen solo desde CI, no se publican a mano. `images.yml` no espera al resultado de `ci.yml`. El pipeline previsto en [`docs/arquitectura.md`](docs/arquitectura.md) §8.3 añade además los tests de integración, los E2E y `pnpm audit`, que hoy no se ejecutan en CI.
 
 #### Tareas con `make`
 
