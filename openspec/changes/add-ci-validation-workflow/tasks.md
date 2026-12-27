@@ -15,7 +15,7 @@ Todas las tareas se comprueban en local. Lo que solo se ve en GitHub está en "W
 
 ## 3. Comprobación de conjunto
 
-- [ ] 3.1 Con Docker activo, ejecutar `make ci` completo en una copia limpia del árbol de trabajo (con los cambios de este change), sin `.env` y con el entorno vacío salvo `HOME`, `PATH` y `CI=true`. Verificación: termina con código 0, incluido `check-image.sh` con `all checks passed` (cubre "Clean runner without configuration").
+- [x] 3.1 Con Docker activo, ejecutar `make ci` completo en una copia limpia del árbol de trabajo (con los cambios de este change), sin `.env` y con el entorno vacío salvo `HOME`, `PATH` y `CI=true`. Verificación: termina con código 0, incluido `check-image.sh` con `all checks passed` (cubre "Clean runner without configuration").
 - [x] 3.2 Comprobar que un fallo se propaga: en esa copia, introducir un error de formato y repetir `make ci`. Verificación: termina con código distinto de 0 (cubre "Validation step fails").
 - [x] 3.3 Ejecutar `openspec validate add-ci-validation-workflow --strict`. Verificación: sin errores.
 

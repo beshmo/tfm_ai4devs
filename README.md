@@ -250,7 +250,7 @@ Las imágenes se construyen siempre con el **contexto en la raíz del monorepo**
 
 #### Integración continua
 
-Hay dos workflows independientes. [`.github/workflows/ci.yml`](.github/workflows/ci.yml) se ejecuta en cada _pull request_ y en cada _push_ a `main` (incluidos los _merges_) y lanza `make ci`, el mismo comando que en local (ver [Tareas con `make`](#tareas-con-make)), con las versiones de Node y pnpm de `apps/api/Dockerfile`. Solo tiene permiso de lectura, no usa secretos y no publica ni despliega. No incluye los tests de integración, los E2E ni `pnpm audit`, así que un check en verde no los cubre.
+Para la integración continua hay dos workflows independientes. [`.github/workflows/ci.yml`](.github/workflows/ci.yml) se ejecuta en cada _pull request_ y en cada _push_ a `main` (incluidos los _merges_) y lanza `make ci`, el mismo comando que en local (ver [Tareas con `make`](#tareas-con-make)), con las versiones de Node y pnpm de `apps/api/Dockerfile`. Solo tiene permiso de lectura, no usa secretos y no publica ni despliega. No incluye los tests de integración, los E2E ni `pnpm audit`, así que un check en verde no los cubre.
 
 El workflow [`.github/workflows/images.yml`](.github/workflows/images.yml) se ejecuta en cada _push_ y _pull request_:
 
@@ -314,12 +314,13 @@ El despliegue es **manual** (`kubectl apply`), por decisión explícita de la pr
 
 #### Estado actual
 
-| Pieza                                                        | Estado                                                                                        |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| Imagen `api` multi-etapa y su script de comprobación         | Hecha                                                                                         |
-| Workflow de CI que construye y publica imágenes (solo `api`) | Hecho; se amplía a `web` cuando exista `apps/web`                                             |
-| Imagen `web`, `docker compose` completo y `migrate-seed`     | Pendiente, depende del esqueleto de `web` y de Prisma con su _seed_ (E1-1.2, E1-1.3 y E1-1.6) |
-| Manifiestos de `deploy/k8s/` y primer despliegue en DOKS     | Pendiente, fuera del backlog de historias (cambio de OpenSpec de plataforma propio)           |
+| Pieza                                                    | Estado                                                                                        |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Imagen `api` multi-etapa y su script de comprobación     | Hecha                                                                                         |
+| Workflow `images.yml`: construye y publica imágenes      | Hecho (`api` y `web`)                                                                         |
+| Workflow `ci.yml`: `make ci` en cada PR y push a `main`  | Hecho                                                                                         |
+| Imagen `web`, `docker compose` completo y `migrate-seed` | Pendiente, depende del esqueleto de `web` y de Prisma con su _seed_ (E1-1.2, E1-1.3 y E1-1.6) |
+| Manifiestos de `deploy/k8s/` y primer despliegue en DOKS | Pendiente, fuera del backlog de historias (cambio de OpenSpec de plataforma propio)           |
 
 Los pasos del proceso de despliegue describen el procedimiento previsto y se ajustarán cuando existan los manifiestos.
 

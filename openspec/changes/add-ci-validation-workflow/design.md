@@ -7,7 +7,7 @@ Motivación en proposal.md. Estado comprobado el 2026-12-27:
 - `make ci` encadena `install validate build test image-check`. `images.yml` es el único workflow que construye el proyecto y no ejecuta validaciones.
 - Node (`22.22.1`) y pnpm (`12.21.0`) solo se declaran como `ARG` en los Dockerfiles de `api` y `web`. `package.json` no tiene `packageManager` ni `engines`, y no hay `.nvmrc`.
 - **Entorno limpio**: en un clon nuevo, con el entorno vacío (`env -i`, sin `.env`, `DATABASE_URL` ni `SESSION_SECRET`) y `CI=true`, `make install validate build test` termina con código 0 en unos 80 s. `prisma generate` no necesita `DATABASE_URL`, los tests `unit` y `contract` no leen un `.env` y `prepare` (husky) solo configura `core.hooksPath` del clon.
-- **No comprobado**: `image-check`, porque Docker no estaba activo en la máquina. `images.yml` sí construye la misma imagen `api` con éxito en `ubuntu-latest` (ejecución 52112055343), pero `check-image.sh` nunca se ha ejecutado en un runner.
+- **`make ci` completo**: pasa en local, en un clon limpio con Docker activo, incluido `check-image.sh`. **No comprobado**: `check-image.sh` en un runner de GitHub, donde todavía no se ha ejecutado; `images.yml` sí construye la misma imagen `api` con éxito en `ubuntu-latest` (ejecución 52112055343).
 - `ubuntu-latest` (Ubuntu 24.04) incluye GNU Make 4.3, Docker 28 y Buildx, según el inventario de `actions/runner-images`.
 
 ## Goals / Non-Goals
