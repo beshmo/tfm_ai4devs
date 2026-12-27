@@ -8,6 +8,11 @@ import {
   Req,
   Res,
 } from "@nestjs/common";
+import {
+  LoginRequestSchema,
+  type LoginRequest,
+  type User,
+} from "@diario/shared/contracts";
 import type { Request, Response } from "express";
 import { GetCurrentUser } from "../../application/auth/get-current-user";
 import { UnauthenticatedError } from "../../application/auth/errors";
@@ -22,11 +27,6 @@ import { Public } from "../session/public.decorator";
 import type { SessionConfig } from "../session/session-config";
 import "../session/session-data";
 import { SESSION_CONFIG } from "./auth.tokens";
-import {
-  LoginRequestSchema,
-  type LoginRequest,
-  type User,
-} from "./auth-contracts";
 import { ExpressSessionHandle } from "./express-session-handle";
 import { ZodValidationPipe } from "./zod-validation.pipe";
 

@@ -2,12 +2,28 @@
   "name": "@diario/shared",
   "version": "0.0.0",
   "private": true,
-  "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    "./contracts": {
+      "require": "./dist/contracts/index.js",
+      "default": "./src/contracts/index.ts"
+    }
   },
+  "typesVersions": {
+    "*": {
+      "contracts": [
+        "./dist/contracts/index.d.ts"
+      ]
+    }
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "typescript": "^6.0.3"

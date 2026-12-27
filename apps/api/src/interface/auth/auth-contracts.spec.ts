@@ -1,4 +1,4 @@
-import { LoginRequestSchema, UserSchema } from "./auth-contracts";
+import { LoginRequestSchema, UserSchema } from "@diario/shared/contracts";
 
 describe("LoginRequestSchema", () => {
   const valid = { username: "demo", password: "a-password" };

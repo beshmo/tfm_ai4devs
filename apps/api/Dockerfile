@@ -22,12 +22,14 @@ RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
 
 # ---- build: install every dependency of the api and compile it --------------
 FROM deps AS build
-COPY package.json ./
+COPY package.json tsconfig.base.json ./
 COPY apps/api ./apps/api
 COPY packages ./packages
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
     pnpm install --offline --frozen-lockfile --filter "@diario/api..."
 RUN pnpm --filter @diario/api exec prisma generate
+# The api loads the shared contracts from packages/shared/dist, so build them first.
+RUN pnpm --filter @diario/shared build
 RUN pnpm --filter @diario/api build
 
 # ---- prod-deps: self-contained api package with production deps only --------

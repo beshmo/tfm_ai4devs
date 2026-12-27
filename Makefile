@@ -17,7 +17,7 @@ GIT_SHA       := $(shell git rev-parse HEAD 2>/dev/null || echo dev)
 IMAGE_TAG     ?= $(GIT_SHA)
 
 .PHONY: help install ci format format-check lint typecheck validate \
-        build test test-unit test-contract test-integration test-integration-ci test-all \
+        build build-shared test test-unit test-contract test-integration test-integration-ci test-all \
         db-up db-down db-generate db-migrate db-migrate-dev db-seed \
         image image-check start start-dev start-web compose-up compose-down clean
 
@@ -40,7 +40,7 @@ format-check: ## Check formatting without writing
 lint: ## Lint with ESLint
 	$(PNPM) eslint .
 
-typecheck: db-generate ## Type-check API, web and shared without emitting files
+typecheck: db-generate build-shared ## Type-check API, web and shared without emitting files
 	$(PNPM) --filter $(API) exec tsc --noEmit -p tsconfig.json
 	$(PNPM) --filter $(SHARED) typecheck
 	$(PNPM) --filter $(WEB) typecheck
@@ -49,14 +49,17 @@ validate: format-check lint typecheck ## Run every static validation
 
 ## --- Build ---------------------------------------------------------------
 
-build: db-generate ## Compile the API (nest build) and build the web app (Vite)
+build-shared: ## Compile packages/shared (the API loads it from dist/)
+	$(PNPM) --filter $(SHARED) build
+
+build: db-generate build-shared ## Compile the API (nest build) and build the web app (Vite)
 	$(PNPM) --filter $(API) build
 	$(PNPM) --filter $(WEB) build
 
 start: ## Run the compiled API (needs `make build`)
 	$(PNPM) --filter $(API) start
 
-start-dev: ## Run the API in watch mode
+start-dev: build-shared ## Run the API in watch mode
 	$(PNPM) --filter $(API) start:dev
 
 start-web: ## Run the web dev server (proxies /api to localhost:3000)
@@ -67,17 +70,17 @@ start-web: ## Run the web dev server (proxies /api to localhost:3000)
 test: ## Unit + contract tests (no Docker needed; same as the pre-commit hook)
 	$(PNPM) test
 
-test-unit: ## Unit tests only
+test-unit: build-shared ## Unit tests only
 	$(PNPM) --filter $(API) test:unit
 
-test-contract: ## Contract tests only (supertest)
+test-contract: build-shared ## Contract tests only (supertest)
 	$(PNPM) --filter $(API) test:contract
 
-test-integration: db-up ## Integration tests against real PostgreSQL
+test-integration: db-up build-shared ## Integration tests against real PostgreSQL
 	$(PNPM) --filter $(API) test:integration
 
 # Used by `ci`: its own container, so it needs no `.env` and leaves the development database alone.
-test-integration-ci: ## Integration tests against a throwaway PostgreSQL (needs Docker, no .env)
+test-integration-ci: build-shared ## Integration tests against a throwaway PostgreSQL (needs Docker, no .env)
 	apps/api/scripts/with-throwaway-postgres.sh $(PNPM) --filter $(API) test:integration
 
 test-all: test test-integration ## Every test suite
@@ -121,4 +124,4 @@ image-check: image ## Build the image and verify it (non-root, no sources/secret
 ci: install validate build test test-integration-ci image-check ## Full CI pipeline (what a PR must pass)
 
 clean: ## Remove build output
-	rm -rf apps/api/dist
+	rm -rf apps/api/dist apps/web/dist packages/shared/dist

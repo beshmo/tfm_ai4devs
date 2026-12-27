@@ -1,8 +1,6 @@
 import { z } from "zod";
 
 // Mirrors `LoginRequest` and `User` of docs/api/openapi.yaml.
-// Follow-up: move these schemas to `packages/shared` once the web app needs them
-// (see openspec/changes/add-session-login-logout/design.md, decision 7).
 
 // No control characters (\p{Cc}, includes NUL) or lone surrogates (\p{Cs}): PostgreSQL
 // rejects NUL in text and a malformed UTF-16 string cannot be stored or logged safely.

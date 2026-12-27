@@ -36,6 +36,18 @@ else
   fail "development tooling (typescript, @nestjs/cli or jest) found in the image"
 fi
 
+if docker run --rm --entrypoint node "$image" -e 'require("@diario/shared/contracts")' >/dev/null 2>&1; then
+  pass "the shared contracts load inside the image"
+else
+  fail "require(\"@diario/shared/contracts\") fails inside the image"
+fi
+
+if docker run --rm --entrypoint sh "$image" -c 'test ! -e /app/node_modules/@diario/shared/src'; then
+  pass "no shared TypeScript sources in the image"
+else
+  fail "TypeScript sources of @diario/shared found in the image"
+fi
+
 env_vars="$(docker image inspect "$image" --format '{{range .Config.Env}}{{println .}}{{end}}')"
 if echo "$env_vars" | grep -Eq '^(DATABASE_URL|SESSION_SECRET|SEED_USER[0-9]+_PASSWORD|POSTGRES_PASSWORD)='; then
   fail "secrets present in the image ENV"
