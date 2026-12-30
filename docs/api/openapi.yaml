@@ -162,7 +162,10 @@ paths:
             Set-Cookie:
               description: Expired `sid` cookie
               schema: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
 
   /auth/me:
     get:

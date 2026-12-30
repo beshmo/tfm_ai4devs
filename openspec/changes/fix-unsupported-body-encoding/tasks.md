@@ -35,3 +35,10 @@ Los demás escenarios de los requisitos modificados ya tienen test y no cambian.
 - [x] 4.2 Implementar la decisión 3 del diseño en `configure-app.ts`. Verificación: `pnpm --filter @diario/api test:contract` en verde.
 - [x] 4.3 En `apps/api/test/auth.e2e-spec.ts`, los casos `415` de "rejects a login without session" envían `demo` con una contraseña errónea generada, para que "no cuenta" pruebe algo. Verificación: el test pasa.
 - [x] 4.4 Ejecutar `make validate`, `make test`, `make test-integration-ci` y `openspec validate fix-unsupported-body-encoding --strict`. Verificación: los cuatro terminan sin errores.
+
+## 5. Incidencias de la revisión
+
+- [x] 5.1 Falta de memoria al descomprimir: en `json-body-error.middleware.spec.ts`, los tres códigos de memoria pasan intactos y los de datos corruptos dan `UnreadableBodyException`; en `errors.e2e-spec.ts`, un `Z_MEM_ERROR` inyectado en el flujo gzip responde `500 INTERNAL_ERROR` y se registra. Implementar la excepción de la decisión 1. Verificación: los tests nuevos de memoria fallan con `400` antes del cambio y pasan después.
+- [x] 5.2 Añadir a `apps/api/test/session-expiry.e2e-spec.ts` que una escritura con sesión y `Content-Encoding: foo`, con cuerpo o como formulario vacío, responde `415` sin `Set-Cookie`. Verificación: falla al montar `configureSession` antes que `configureApp` en `test/helpers.ts`, y pasa al restaurarlo.
+- [x] 5.3 Declarar `400`, `413` y `415` en `POST /auth/logout` en `docs/api/openapi.yaml`. Verificación: los tres se reproducen contra la aplicación y `make format-check` pasa.
+- [x] 5.4 Ejecutar `make validate`, `make test`, `make test-integration-ci` y `openspec validate fix-unsupported-body-encoding --strict`. Verificación: los cuatro terminan sin errores.

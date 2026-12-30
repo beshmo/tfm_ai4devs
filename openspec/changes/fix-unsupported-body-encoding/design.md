@@ -17,6 +17,9 @@ Motivación: `proposal.md`; requisitos: `specs/`. Estado de partida, comprobado 
 | JSON mal formado                                     | 400      | `entity.parse.failed`                     |
 | Más de 100 kB, también al descomprimir               | 413      | `entity.too.large`                        |
 | Fallo del servidor                                   | 5xx      | `stream.*`                                |
+| Falta de memoria al descomprimir                     | 400      | ninguno                                   |
+
+- El último caso es un fallo del servidor con `status` 400: body-parser envuelve así cualquier error sin `status` del flujo de descompresión y conserva su `code`.
 
 - Los mensajes del `415` citan el valor recibido.
 
@@ -35,10 +38,12 @@ Motivación: `proposal.md`; requisitos: `specs/`. Estado de partida, comprobado 
 1. Es una `HttpException` → pasa intacta. Es el `415` de `requireJsonContentType`, que también llega aquí; va primero porque esas excepciones tienen `status` en ejecución.
 2. `type` `entity.parse.failed` → `InvalidJsonBodyException`, como hoy.
 3. `status` 415 → `UnsupportedMediaTypeException` de Nest.
-4. `status` 400 → `UnreadableBodyException`, nueva, junto a `InvalidJsonBodyException`.
-5. Lo demás (`413`, `5xx`, errores sin `status`) → pasa intacto y el filtro lo trata como hoy.
+4. `status` 400 con un `code` que no indique falta de memoria → `UnreadableBodyException`, nueva, junto a `InvalidJsonBodyException`.
+5. Lo demás (`413`, `5xx`, errores sin `status` y los `400` por falta de memoria) → pasa intacto y el filtro lo trata como hoy. Un `400` que llega intacto no es una `HttpException`, así que responde `500` y se registra.
 
 Se usa `status` y no `type` porque los errores de descompresión no llevan `type`, y su `code` varía según el algoritmo.
+
+La excepción de memoria sí mira el `code`, con una expresión anclada a los tres de Node 22: `Z_MEM_ERROR` (zlib), `ZSTD_error_memory_allocation` (zstd) y `ERR__ERROR_ALLOC_*` (brotli, con doble guion bajo). Los códigos de datos corruptos (`Z_DATA_ERROR`, `Z_BUF_ERROR`, `ERR__ERROR_FORMAT_*`, `ZSTD_error_prefix_unknown`) siguen dando `400`.
 
 Alternativa: ampliar `bodyParserError` en el filtro. Se descarta porque el filtro ve errores de toda la aplicación, y fiarse allí de un `status` cualquiera podría disfrazar de `4xx` un fallo interno. Tras el parser, el origen está acotado. El `413` se queda en el filtro, donde ya funciona: moverlo no arregla nada.
 
@@ -49,7 +54,7 @@ Alternativa: ampliar `bodyParserError` en el filtro. Se descarta porque el filtr
 
 ### 3. Montar el parser `urlencoded` antes de `replaceJsonBodyError`
 
-`configureApp` lo registra con `useBodyParser("urlencoded", ...)` tras el de JSON. Nest ve que `urlencodedParser` ya está montado y no añade otro al final, así que sus errores pasan por la misma traducción. Un formulario con contenido sigue recibiendo `415` antes de llegar al parser; un formulario vacío sin esas cabeceras y un POST vacío sin `Content-Type` responden como antes.
+`configureApp` lo registra con `useBodyParser("urlencoded", ...)` tras el de JSON. Nest ve que `urlencodedParser` ya está montado y no añade otro al final, así que sus errores pasan por la misma traducción. Como el parser queda también delante de la sesión, el rechazo de un formulario vacío ya no la renueva (antes el parser de Nest actuaba después de `express-session`); un test de contrato lo fija. Un formulario con contenido sigue recibiendo `415` antes de llegar al parser; un formulario vacío sin esas cabeceras y un POST vacío sin `Content-Type` responden como antes.
 
 Alternativas descartadas:
 

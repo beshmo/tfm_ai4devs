@@ -59,5 +59,5 @@ Si el cuerpo no puede leerse por un defecto de la petición, la API SHALL respon
 
 #### Scenario: Server failure while reading the body
 
-- **WHEN** la lectura del cuerpo falla por una causa del servidor
+- **WHEN** la lectura del cuerpo falla por una causa del servidor, como quedarse sin memoria al descomprimirlo
 - **THEN** la respuesta es `500` con `code` `INTERNAL_ERROR` y el fallo se registra
