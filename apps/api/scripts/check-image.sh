@@ -42,6 +42,12 @@ else
   fail "require(\"@diario/shared/contracts\") fails inside the image"
 fi
 
+if docker run --rm --entrypoint node "$image" -e 'require("@diario/shared/kernel")' >/dev/null 2>&1; then
+  pass "the shared kernel loads inside the image"
+else
+  fail "require(\"@diario/shared/kernel\") fails inside the image"
+fi
+
 if docker run --rm --entrypoint sh "$image" -c 'test ! -e /app/node_modules/@diario/shared/src'; then
   pass "no shared TypeScript sources in the image"
 else

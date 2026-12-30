@@ -12,15 +12,13 @@ interface LintMessage {
 
 /** Runs the real ESLint CLI so the repository's own config is what gets tested. */
 function lint(layer: string, code: string): LintMessage[] {
+  return lintFile(path.join(srcDir, layer, "example.ts"), code);
+}
+
+function lintFile(filePath: string, code: string): LintMessage[] {
   const run = spawnSync(
     eslintBin,
-    [
-      "--stdin",
-      "--stdin-filename",
-      path.join(srcDir, layer, "example.ts"),
-      "--format",
-      "json",
-    ],
+    ["--stdin", "--stdin-filename", filePath, "--format", "json"],
     { cwd: repoRoot, input: code, encoding: "utf8" },
   );
   const [result] = JSON.parse(run.stdout) as { messages: LintMessage[] }[];
@@ -89,5 +87,41 @@ describe("layer boundaries", () => {
     ["interface", contractsImport],
   ])("allows contract imports in %s: %s", (layer, code) => {
     expect(lint(layer, code)).toEqual([]);
+  });
+
+  const kernelImport =
+    'import { CalendarDate } from "@diario/shared/kernel";\nexport const x = CalendarDate;\n';
+
+  it.each(["domain", "application", "infrastructure", "interface"])(
+    "allows kernel imports in %s",
+    (layer) => {
+      expect(lint(layer, kernelImport)).toEqual([]);
+    },
+  );
+});
+
+describe("shared kernel stays pure", () => {
+  const kernelFile = path.join(
+    repoRoot,
+    "packages/shared/src/kernel/example.ts",
+  );
+  const importing = (source: string) =>
+    `import { a } from "${source}";\nexport const x = a;\n`;
+
+  it.each([
+    "zod",
+    "react",
+    "node:path",
+    "@diario/shared/contracts",
+    "../contracts",
+    "../contracts/auth",
+  ])("rejects an import of %s", (source) => {
+    const errors = lintFile(kernelFile, importing(source));
+
+    expect(errors.map((e) => e.ruleId)).toContain("no-restricted-imports");
+  });
+
+  it("allows a relative import of its own code", () => {
+    expect(lintFile(kernelFile, importing("./calendar-date"))).toEqual([]);
   });
 });
