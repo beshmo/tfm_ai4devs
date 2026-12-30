@@ -8,6 +8,7 @@
 | Not in the declared compression / Truncated body   | 1.1, 1.4 |
 | Los dos escenarios de login sin sesión             | 1.2, 1.4 |
 | Server failure while reading the body              | 1.3      |
+| Empty form request with unsupported charset (...)  | 4.1, 4.2 |
 | Unreadable body before the session (`client-date`) | 1.2, 1.4 |
 
 Los demás escenarios de los requisitos modificados ya tienen test y no cambian.
@@ -27,3 +28,10 @@ Los demás escenarios de los requisitos modificados ya tienen test y no cambian.
 ## 3. Comprobación final
 
 - [x] 3.1 Ejecutar `make validate`, `make test`, `make test-integration-ci` y `openspec validate fix-unsupported-body-encoding --strict`. Verificación: los cuatro terminan sin errores.
+
+## 4. Incidencias de la verificación
+
+- [x] 4.1 Añadir a `apps/api/test/errors.e2e-spec.ts` la petición de formulario vacía (`Content-Length: 0`) con `charset` no admitido y `Content-Encoding: foo` (`415`) y `gzip` (`400`), comparando el cuerpo entero y sin registro; y la no regresión: formulario vacío sin esas cabeceras y POST vacío sin `Content-Type` aceptados, formulario con contenido → `415`. Añadir a `apps/api/test/auth.e2e-spec.ts` el login sin sesión con formulario vacío y `charset` no admitido (`415`). Verificación: los rechazos nuevos fallan con `500`.
+- [x] 4.2 Implementar la decisión 3 del diseño en `configure-app.ts`. Verificación: `pnpm --filter @diario/api test:contract` en verde.
+- [x] 4.3 En `apps/api/test/auth.e2e-spec.ts`, los casos `415` de "rejects a login without session" envían `demo` con una contraseña errónea generada, para que "no cuenta" pruebe algo. Verificación: el test pasa.
+- [x] 4.4 Ejecutar `make validate`, `make test`, `make test-integration-ci` y `openspec validate fix-unsupported-body-encoding --strict`. Verificación: los cuatro terminan sin errores.

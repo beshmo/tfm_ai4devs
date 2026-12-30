@@ -4,7 +4,8 @@
 
 Motivación: `proposal.md`; requisitos: `specs/`. Estado de partida, comprobado con body-parser 2.4.0:
 
-- `configureApp` monta `requireJsonContentType` → parser JSON → `replaceJsonBodyError` → filtro global. El middleware solo traduce `entity.parse.failed`, y el filtro solo reconoce `entity.too.large`; cualquier otro error del parser acaba en `500` y en el registro.
+- `configureApp` monta `requireJsonContentType` → parser JSON → `replaceJsonBodyError` → filtro global. Además, Nest añade en `init()` su propio parser `urlencoded`, detrás de `replaceJsonBodyError`: sus errores van directos al filtro. `requireJsonContentType` deja pasar `Content-Length: 0`, pero el parser sí lee esas peticiones, así que un formulario vacío con `charset` o `Content-Encoding` no admitidos (o `gzip`) acababa en `500`, también en el login sin sesión.
+- El middleware solo traduce `entity.parse.failed`, y el filtro solo reconoce `entity.too.large`; cualquier otro error del parser acaba en `500` y en el registro.
 - El parser emite errores con `status`:
 
 | Caso                                                 | `status` | `type`                                    |
@@ -46,7 +47,16 @@ Alternativa: ampliar `bodyParserError` en el filtro. Se descarta porque el filtr
 - `415`: el que ya usa el filtro para ese estado, `Unsupported Media Type`. No hace falta tocarlo.
 - `400`: `Request body could not be read`. `UnreadableBodyException` se añade a `publicMessage`, que solo respeta los mensajes de excepciones propias; sin eso saldría `Bad request`.
 
-### 3. OWASP
+### 3. Montar el parser `urlencoded` antes de `replaceJsonBodyError`
+
+`configureApp` lo registra con `useBodyParser("urlencoded", ...)` tras el de JSON. Nest ve que `urlencodedParser` ya está montado y no añade otro al final, así que sus errores pasan por la misma traducción. Un formulario con contenido sigue recibiendo `415` antes de llegar al parser; un formulario vacío sin esas cabeceras y un POST vacío sin `Content-Type` responden como antes.
+
+Alternativas descartadas:
+
+- `bodyParser: false` al crear la aplicación: habría que repetirlo en `main.ts` y en cada helper de test.
+- Cambiar `hasBody` para que `Content-Length: 0` cuente como cuerpo: rompería los POST vacíos, como el logout.
+
+### 4. OWASP
 
 - **A05**: ni la respuesta ni el registro repiten cabeceras o cuerpo.
 - **A07**: el rechazo ocurre antes del controlador de login; no comprueba credenciales ni cuenta para el bloqueo.

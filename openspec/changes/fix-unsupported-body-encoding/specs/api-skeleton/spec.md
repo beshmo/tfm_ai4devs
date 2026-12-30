@@ -4,7 +4,7 @@
 
 ### Requirement: JSON content type on writes
 
-Las peticiones con cuerpo SHALL llevar `Content-Type: application/json`, con un `charset` y un `Content-Encoding` admitidos si los declaran; en otro caso la API SHALL responder `415` con `code` `UNSUPPORTED_MEDIA_TYPE` y un mensaje fijo que no repite el valor recibido, y SHALL NOT registrarlo como error del servidor.
+Las peticiones con cuerpo SHALL llevar `Content-Type: application/json`, con un `charset` y un `Content-Encoding` admitidos si los declaran; en otro caso, y también cuando una petición de formulario vacía (`application/x-www-form-urlencoded`, `Content-Length: 0`) declare un `charset` o un `Content-Encoding` no admitidos, la API SHALL responder `415` con `code` `UNSUPPORTED_MEDIA_TYPE` y un mensaje fijo que no repite el valor recibido, y SHALL NOT registrarlo como error del servidor.
 
 #### Scenario: Wrong content type
 
@@ -25,6 +25,11 @@ Las peticiones con cuerpo SHALL llevar `Content-Type: application/json`, con un 
 
 - **WHEN** se envía `POST /api/auth/login` sin sesión con un `charset` o un `Content-Encoding` no admitidos
 - **THEN** la respuesta es `415` con `code` `UNSUPPORTED_MEDIA_TYPE` y no cuenta como intento fallido de acceso
+
+#### Scenario: Empty form request with unsupported charset or content encoding
+
+- **WHEN** se envía `Content-Type: application/x-www-form-urlencoded` con `Content-Length: 0` y un `charset` o un `Content-Encoding` no admitidos, con sesión o en el login sin ella
+- **THEN** la respuesta es `415` con `code` `UNSUPPORTED_MEDIA_TYPE` y no se registra ningún error del servidor
 
 #### Scenario: Supported charset and content encoding
 

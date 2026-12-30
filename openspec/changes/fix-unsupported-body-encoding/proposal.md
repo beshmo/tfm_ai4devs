@@ -6,7 +6,7 @@ Un cuerpo JSON con un `charset` o un `Content-Encoding` que la API no admite, o 
 
 ## What Changes
 
-- Un `charset` o un `Content-Encoding` no admitidos responden `415 UNSUPPORTED_MEDIA_TYPE`.
+- Un `charset` o un `Content-Encoding` no admitidos responden `415 UNSUPPORTED_MEDIA_TYPE`, también en una petición de formulario vacía (`Content-Length: 0`).
 - Un cuerpo comprimido ilegible (no es gzip, está truncado) y los demás `400` del lector de cuerpos responden `400 VALIDATION_FAILED`, sin `details`.
 - En los dos casos el mensaje es fijo, no repite lo recibido y no se registra como error del servidor.
 - `docs/api/openapi.yaml` recoge estos rechazos y declara `413` y `415` en `POST /auth/login`, que faltaban.
@@ -28,7 +28,7 @@ Ninguna.
 
 ## Impact
 
-- Código: `apps/api/src/interface/errors/` (`json-body-error.middleware.ts` y `all-exceptions.filter.ts`) y tests de `apps/api`.
+- Código: `apps/api/src/interface/errors/` (`json-body-error.middleware.ts` y `all-exceptions.filter.ts`), `apps/api/src/interface/configure-app.ts` y tests de `apps/api`.
 - API: cambia el estado de peticiones que ya fallaban. Sin códigos de error nuevos.
 - Documentación: `docs/api/openapi.yaml` y una línea de `CLAUDE.md`.
 - Sin migraciones, dependencias nuevas ni cambios en la web.
