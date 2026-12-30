@@ -7,7 +7,7 @@ import {
   Logger,
   Module,
 } from "@nestjs/common";
-import { gzipSync } from "node:zlib";
+import { Gunzip, gzipSync } from "node:zlib";
 import { NestExpressApplication } from "@nestjs/platform-express";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
@@ -287,6 +287,31 @@ describe("error handling and request limits", () => {
 
       expect(res.status).toBe(201);
       expect(res.body).toEqual({ received: { text: "é" } });
+    });
+
+    it("responds 500 and logs when decompressing runs out of memory", async () => {
+      // `zlib.createGunzip` is read-only, so the fault goes into the stream it builds.
+      const spy = jest
+        .spyOn(Gunzip.prototype, "_transform")
+        .mockImplementation((_chunk, _encoding, callback) =>
+          callback(
+            Object.assign(new Error("out of memory"), { code: "Z_MEM_ERROR" }),
+          ),
+        );
+
+      try {
+        const res = await post(gzipSync(JSON_BODY), gzip);
+
+        expect(spy).toHaveBeenCalled();
+        expect(res.status).toBe(500);
+        expect(res.body).toEqual({
+          code: "INTERNAL_ERROR",
+          message: "Internal server error",
+        });
+        expect(log).toHaveBeenCalledTimes(1);
+      } finally {
+        spy.mockRestore();
+      }
     });
 
     it("responds 413 to a gzip body over 100 kB once decompressed", async () => {

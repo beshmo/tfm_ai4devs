@@ -20,6 +20,13 @@ export class UnreadableBodyException extends BadRequestException {
 }
 
 /**
+ * Codes of a decompression that ran out of memory (zlib, zstd and brotli). The body
+ * parser wraps them in a 400 like corrupt data, but the failure is the server's.
+ */
+const OUT_OF_MEMORY_CODE =
+  /^(?:Z_MEM_ERROR$|ZSTD_error_memory_allocation$|ERR__ERROR_ALLOC_)/;
+
+/**
  * Mounted right after the body parser. It replaces the parser errors caused by the
  * request, whose messages quote it, before Nest turns a parse error into a plain
  * `BadRequestException` and the filter takes the rest for server failures. Errors
@@ -38,13 +45,16 @@ function translate(error: unknown): unknown {
   // The `415` of `requireJsonContentType` also comes through here. It goes first
   // because Nest exceptions have a `status` at run time too.
   if (error instanceof HttpException) return error;
-  const { type, status } = (error ?? {}) as {
+  const { type, status, code } = (error ?? {}) as {
     type?: unknown;
     status?: unknown;
+    code?: unknown;
   };
   if (type === "entity.parse.failed") return new InvalidJsonBodyException();
   if (status === 415) return new UnsupportedMediaTypeException();
   // By status: decompression errors carry no `type`.
-  if (status === 400) return new UnreadableBodyException();
+  if (status === 400 && !OUT_OF_MEMORY_CODE.test(String(code))) {
+    return new UnreadableBodyException();
+  }
   return error;
 }

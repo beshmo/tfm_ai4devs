@@ -46,6 +46,31 @@ describe("replaceJsonBodyError", () => {
     },
   );
 
+  /** A decompression error as body-parser wraps it: status 400 and the zlib code. */
+  const decompressionError = (code: string) =>
+    Object.assign(parserError(400), { code });
+
+  it.each([
+    "Z_MEM_ERROR",
+    "ZSTD_error_memory_allocation",
+    "ERR__ERROR_ALLOC_CONTEXT_MODES",
+  ])("passes a 400 caused by lack of memory (%s) on untouched", (code) => {
+    const error = decompressionError(code);
+
+    expect(passedOn(error)).toBe(error);
+  });
+
+  it.each([
+    "Z_DATA_ERROR",
+    "Z_BUF_ERROR",
+    "ERR__ERROR_FORMAT_PADDING_2",
+    "ZSTD_error_prefix_unknown",
+  ])("replaces corrupt data (%s) with UnreadableBodyException", (code) => {
+    expect(passedOn(decompressionError(code))).toBeInstanceOf(
+      UnreadableBodyException,
+    );
+  });
+
   it.each(["charset.unsupported", "encoding.unsupported"])(
     "replaces a 415 of type %s with UnsupportedMediaTypeException",
     (type) => {
