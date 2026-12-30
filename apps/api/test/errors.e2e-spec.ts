@@ -7,6 +7,7 @@ import {
   Logger,
   Module,
 } from "@nestjs/common";
+import { gzipSync } from "node:zlib";
 import { NestExpressApplication } from "@nestjs/platform-express";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
@@ -205,6 +206,97 @@ describe("error handling and request limits", () => {
       expect(JSON.stringify(res.body)).not.toContain("secret internal detail");
       expect(logged()).toContain("secret internal detail at /srv/app/db.ts");
       expect(logged()).toMatch(/\n\s+at /);
+    });
+  });
+
+  describe("body charset and content encoding", () => {
+    let log: jest.SpyInstance;
+    beforeEach(() => {
+      log = jest.spyOn(Logger.prototype, "error").mockImplementation(() => {});
+    });
+    afterEach(() => log.mockRestore());
+
+    /** Sends the bytes as they are: supertest would turn a Buffer into JSON. */
+    const post = (body: Buffer, headers: Record<string, string> = {}) =>
+      request(app.getHttpServer())
+        .post("/api/probe")
+        .set("Content-Type", "application/json")
+        .set(headers)
+        .serialize((raw) => raw)
+        .send(body);
+
+    const JSON_BODY = JSON.stringify({ text: "SECRETO" });
+    const gzip = { "Content-Encoding": "gzip" };
+
+    it.each<[string, Record<string, string>]>([
+      [
+        "charset iso-8859-1",
+        { "Content-Type": "application/json; charset=iso-8859-1" },
+      ],
+      ["charset foo", { "Content-Type": "application/json; charset=foo" }],
+      [
+        "charset utf-foo",
+        { "Content-Type": "application/json; charset=utf-foo" },
+      ],
+      ["content encoding foo", { "Content-Encoding": "foo" }],
+    ])(
+      "responds 415 to the unsupported %s without logging",
+      async (_case, headers) => {
+        const res = await post(Buffer.from(JSON_BODY), headers);
+
+        expect(res.status).toBe(415);
+        expect(res.body).toEqual({
+          code: "UNSUPPORTED_MEDIA_TYPE",
+          message: "Unsupported Media Type",
+        });
+        expect(log).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      ["is not gzip", Buffer.from(JSON_BODY)],
+      ["is a truncated gzip", gzipSync(JSON_BODY).subarray(0, -10)],
+    ])(
+      "responds 400 to a gzip body that %s without logging",
+      async (_case, body) => {
+        const res = await post(body, gzip);
+
+        expect(res.status).toBe(400);
+        expect(res.body).toEqual({
+          code: "VALIDATION_FAILED",
+          message: "Request body could not be read",
+        });
+        expect(log).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each<[string, Buffer, Record<string, string>]>([
+      ["a gzip body", gzipSync(JSON.stringify({ text: "é" })), gzip],
+      [
+        "a utf-16 body",
+        Buffer.from(`\ufeff${JSON.stringify({ text: "é" })}`, "utf16le"),
+        { "Content-Type": "application/json; charset=utf-16" },
+      ],
+      [
+        "a utf-7 body",
+        Buffer.from('{"text":"+AOk-"}'),
+        { "Content-Type": "application/json; charset=utf-7" },
+      ],
+    ])("decodes %s", async (_case, body, headers) => {
+      const res = await post(body, headers);
+
+      expect(res.status).toBe(201);
+      expect(res.body).toEqual({ received: { text: "é" } });
+    });
+
+    it("responds 413 to a gzip body over 100 kB once decompressed", async () => {
+      const body = gzipSync(JSON.stringify({ text: "a".repeat(101 * 1024) }));
+      expect(body.length).toBeLessThan(100 * 1024);
+
+      const res = await post(body, gzip);
+
+      expect(res.status).toBe(413);
+      expect(res.body.code).toBe("PAYLOAD_TOO_LARGE");
     });
   });
 });

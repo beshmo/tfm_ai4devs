@@ -205,6 +205,58 @@ describe("auth endpoints", () => {
     },
   );
 
+  it.each<[string, number, string, Record<string, string>, string]>([
+    [
+      "an unsupported charset",
+      415,
+      "UNSUPPORTED_MEDIA_TYPE",
+      { "Content-Type": "application/json; charset=iso-8859-1" },
+      "{}",
+    ],
+    [
+      "an unsupported content encoding",
+      415,
+      "UNSUPPORTED_MEDIA_TYPE",
+      { "Content-Encoding": "foo" },
+      "{}",
+    ],
+    [
+      "an unreadable gzip body",
+      400,
+      "VALIDATION_FAILED",
+      { "Content-Encoding": "gzip" },
+      "not gzip",
+    ],
+    [
+      "a body over 100 kB",
+      413,
+      "PAYLOAD_TOO_LARGE",
+      {},
+      JSON.stringify({ username: "demo", password: "a".repeat(101 * 1024) }),
+    ],
+  ])(
+    "rejects a login without session with %s and does not count it",
+    async (_, status, code, headers, body) => {
+      // Sends the bytes as they are: supertest would turn a Buffer into JSON.
+      const send = () =>
+        request(server())
+          .post("/api/auth/login")
+          .set("Content-Type", "application/json")
+          .set(headers)
+          .serialize((raw) => raw)
+          .send(Buffer.from(body));
+
+      const res = await send();
+
+      expect(res.status).toBe(status);
+      expect(res.body.code).toBe(code);
+      for (let i = 0; i < 3; i++) await send();
+      expect(events.failed).toEqual([]);
+      expect(events.blocked).toEqual([]);
+      expect((await good()).status).toBe(200);
+    },
+  );
+
   it("does not echo the password in a validation error", async () => {
     const secret = newPassword();
 
