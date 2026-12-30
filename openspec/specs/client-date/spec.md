@@ -58,7 +58,7 @@ Las lecturas y las operaciones de `/api/auth` SHALL atenderse sin `X-Client-Date
 
 ### Requirement: Client date check order
 
-La API SHALL comprobar primero la sesión, después `X-Client-Date` y por último la ruta y el cuerpo frente a su esquema. Los rechazos de transporte (`415`, `413`, JSON mal formado y ruta con una codificación inválida, como `%ZZ`) SHALL poder ocurrir antes que las tres y SHALL NOT incluir datos ni repetir lo recibido.
+La API SHALL comprobar primero la sesión, después `X-Client-Date` y por último la ruta y el cuerpo frente a su esquema. Los rechazos de transporte (`415`, `413`, JSON mal formado, cuerpo ilegible y ruta con una codificación inválida, como `%ZZ`) SHALL poder ocurrir antes que las tres y SHALL NOT incluir datos ni repetir lo recibido.
 
 #### Scenario: Session before client date
 
@@ -84,3 +84,8 @@ La API SHALL comprobar primero la sesión, después `X-Client-Date` y por últim
 
 - **WHEN** se envía con sesión y sin `X-Client-Date` un cuerpo mal formado
 - **THEN** la respuesta es `400` `VALIDATION_FAILED` con el mensaje `Request body is not valid JSON`, sin ningún fragmento del cuerpo
+
+#### Scenario: Unreadable body before the session
+
+- **WHEN** se envía sin sesión y sin `X-Client-Date` una escritura con `Content-Encoding: gzip` y un cuerpo que no es gzip
+- **THEN** la respuesta es `400` `VALIDATION_FAILED` con un mensaje fijo, sin ningún fragmento del cuerpo

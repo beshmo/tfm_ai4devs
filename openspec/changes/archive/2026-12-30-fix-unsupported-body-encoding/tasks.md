@@ -7,7 +7,7 @@
 | Wrong content type                                 | 1.1, 1.3 |
 | Not in the declared compression / Truncated body   | 1.1, 1.4 |
 | Los dos escenarios de login sin sesión             | 1.2, 1.4 |
-| Server failure while reading the body              | 1.3      |
+| Server failure while reading the body              | 1.3, 5.1 |
 | Empty form request with unsupported charset (...)  | 4.1, 4.2 |
 | Unreadable body before the session (`client-date`) | 1.2, 1.4 |
 
