@@ -18,7 +18,7 @@ Los tres contadores de la respuesta valen 0: todavía no existe la tabla `task`.
 
 Fuera de alcance: `GET /api/objectives` y el cálculo de contadores (E5-1.3); envío de la cabecera desde la web e interfaz (E5-1.4 y E5-1.5); archivar, restaurar y eliminar (E5-2); tabla `task` (E4-1.1); aritmética de meses y periodos (E6-1).
 
-Dos comportamientos no están fijados en las fuentes y este change los propone, **pendientes de confirmación de la propietaria**: guardar como `null` los textos opcionales vacíos y permitir editar un objetivo archivado (`design.md`, "Pendiente de confirmar").
+Dos comportamientos que las fuentes no fijaban quedaron decididos por la propietaria el 2026-12-30: los textos opcionales vacíos se guardan como `null` y un objetivo archivado se puede editar y sigue archivado (`design.md`, "Decisiones confirmadas").
 
 ## Capabilities
 

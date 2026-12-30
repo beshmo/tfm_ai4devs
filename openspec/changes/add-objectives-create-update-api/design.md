@@ -26,12 +26,12 @@ Lo marcado como "comprobado" se probó al redactar este diseño con las versione
 - `addMonths`, `Period` y un esquema zod de fecha: llegan con quien los usa (E6-1, E2-1).
 - `UnitOfWork`: cada operación es una sola sentencia SQL, ya atómica. Llega con E2-1.
 
-## Pendiente de confirmar
+## Decisiones confirmadas
 
-Las fuentes no fijan estos puntos. Specs y tareas recogen la recomendación para que el plan esté completo, pero **la tarea 1.1 exige la respuesta antes de escribir código**.
+Las fuentes no fijaban estos puntos. La propietaria los decidió el 2026-12-30; coinciden con lo que ya recogían specs y tareas.
 
-1. **`description` y `measurement` vacíos.** `openapi.yaml` y §3.5 del modelo convierten `""` en `null` solo para `outcome` y `evidence`; para el objetivo no dicen nada, y el ejemplo de `createObjective` envía `description: ""`. Recomendación: guardar `null`, como en la tarea, para que "sin descripción" tenga un único valor. Si se prefiere conservar `""`, cambian "Objective texts are trimmed" y las tareas 3.1, 3.2, 5.1 y 8.1.
-2. **Editar un objetivo archivado.** RF-28 dice que un objetivo puede editarse, sin distinguir, y el contrato no tiene ningún código para rechazarlo. Recomendación: permitirlo sin tocar el archivado. Si se prohíbe, hacen falta un código de error nuevo en `openapi.yaml` y otra condición en la actualización.
+1. **`description` y `measurement` vacíos o de solo espacios en blanco** se guardan y se devuelven como `null`, como `outcome` y `evidence` en la tarea, para que "sin descripción" tenga un único valor.
+2. **Un objetivo archivado se puede editar** y sigue archivado (RF-28 no distingue).
 
 ## Decisions
 

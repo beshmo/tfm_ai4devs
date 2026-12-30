@@ -72,6 +72,7 @@ Es la primera historia con contenido en una pestaña, así que carga con el inte
 - **DoD específico:**
   - Test de contrato escrito antes con el ejemplo del criterio 5 (3 tareas, 1 completada, 2 logros), preparado en el propio test.
   - Los contadores de una usuaria no cuentan tareas de la otra; la operación se añade a los tests de `401` y de aislamiento.
+  - Heredado de E5-1.2: el método `countsFor` de `PrismaObjectiveRepository`, que hoy devuelve tres ceros, se sustituye por el cálculo real, que se usa también en la respuesta de `PATCH /api/objectives/{id}`; y los tests de aislamiento de objetivos se amplían con `expectUnchanged` sobre `GET /api/objectives`.
 
 ### E5-1.4 · Mensajes, carga y fecha del cliente
 
