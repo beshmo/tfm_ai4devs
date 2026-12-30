@@ -1,5 +1,6 @@
 import { INestApplication } from "@nestjs/common";
 import request from "supertest";
+import { replaceJsonBodyError } from "../../src/interface/errors/json-body-error.middleware";
 import { requireJsonContentType } from "../../src/interface/json-content-type.middleware";
 
 export interface RouteKey {
@@ -101,6 +102,7 @@ interface KnownLayer {
  * Middleware layers Nest and this app install on purpose. A layer is known by its
  * name AND by its origin, so a function of our own called `session` is reported:
  * - `requireJsonContentType`: same function object as the one the app mounts.
+ * - `replaceJsonBodyError`: same function object; it only calls `next`.
  * - `jsonParser`, `urlencodedParser`: body-parser's shared `read(...)` call.
  * - `session`: express-session's own source (`req.sessionStore = store`).
  * - The three anonymous layers Nest adds (response hook, 404 handler, error
@@ -125,6 +127,10 @@ const KNOWN_MIDDLEWARE: KnownLayer[] = [
   {
     name: "jsonParser",
     isOrigin: (_l, source) => source.includes("read(req, res, next, parse"),
+  },
+  {
+    name: "replaceJsonBodyError",
+    isOrigin: (layer) => layer.handle === replaceJsonBodyError,
   },
   {
     name: "urlencodedParser",

@@ -7,10 +7,10 @@ import type { User } from "../src/domain/user/user";
 import type { UserRepository } from "../src/domain/user/user-repository";
 import {
   AUTH_EVENT_LOG,
-  CLOCK,
   SESSION_CONFIG,
   USER_REPOSITORY,
 } from "../src/interface/auth/auth.tokens";
+import { CLOCK } from "../src/interface/clock/clock.tokens";
 import { createTestApp } from "./helpers";
 
 const MINUTE = 60_000;
@@ -185,6 +185,23 @@ describe("auth endpoints", () => {
 
       for (let i = 0; i < 3; i++) await login(body);
       expect((await good()).status).toBe(200);
+    },
+  );
+
+  it.each(['{"username": SECRETO}', "SECRETO", '{"password": "SECRETO'])(
+    "answers a fixed message to the malformed login body %s",
+    async (body) => {
+      const res = await request(app.getHttpServer())
+        .post("/api/auth/login")
+        .set("Content-Type", "application/json")
+        .send(body);
+
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({
+        code: "VALIDATION_FAILED",
+        message: "Request body is not valid JSON",
+      });
+      expect(events.failed).toEqual([]);
     },
   );
 

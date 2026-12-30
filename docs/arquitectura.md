@@ -208,6 +208,7 @@ flowchart TB
 | `SummaryModule`              | `GetSummary`                                                                                                      | RF-4                            |
 | `ReportsModule`              | `GeneratePeriodReport`                                                                                            | RF-32…RF-39                     |
 | `PersistenceModule` (global) | `PrismaService`, `PrismaUnitOfWork`, repositorios                                                                 | —                               |
+| `ClockModule` (global)       | `CLOCK` (`SystemClock`)                                                                                           | RNF-4                           |
 
 ### 5.3 Componentes clave del dominio
 
@@ -477,7 +478,7 @@ El tema claro u oscuro es solo CSS (variables y `prefers-color-scheme`), sin `Th
 
 El paquete no contiene reglas de negocio de escritura: esas viven solo en el dominio del backend.
 
-**Cómo se consume.** Cada submódulo es un punto de entrada propio (hoy solo existe `@diario/shared/contracts`, con los contratos del login), sin índice raíz. La API es CommonJS y lo carga compilado desde `dist/`; Vite, Vitest y el _typecheck_ de la web leen el código fuente de `src/`. Por eso hay que compilar `shared` (`make build-shared` o `pnpm --filter @diario/shared build`) antes de comprobar tipos, probar, compilar o arrancar la API: los objetivos de `make`, `pnpm test` y el `Dockerfile` de la API ya lo hacen. Quien ejecute a mano `pnpm --filter @diario/api …` tiene que compilarlo antes, también después de modificarlo.
+**Cómo se consume.** Cada submódulo es un punto de entrada propio (`@diario/shared/kernel`, hoy con `CalendarDate`, y `@diario/shared/contracts`), sin índice raíz. La API es CommonJS y lo carga compilado desde `dist/`; Vite, Vitest y el _typecheck_ de la web leen el código fuente de `src/`. Por eso hay que compilar `shared` (`make build-shared` o `pnpm --filter @diario/shared build`) antes de comprobar tipos, probar, compilar o arrancar la API: los objetivos de `make`, `pnpm test` y el `Dockerfile` de la API ya lo hacen. Quien ejecute a mano `pnpm --filter @diario/api …` tiene que compilarlo antes, también después de modificarlo.
 
 ---
 

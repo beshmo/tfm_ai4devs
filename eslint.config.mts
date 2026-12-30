@@ -59,6 +59,38 @@ export default defineConfig([
     },
   },
   {
+    // The shared kernel is pure TypeScript: its own files only (docs/arquitectura.md §4).
+    files: ["packages/shared/src/kernel/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "^[^.]|(^|/)contracts($|/)",
+              message:
+                "packages/shared/src/kernel must not import other packages or contracts.",
+            },
+          ],
+        },
+      ],
+      // `no-restricted-imports` does not see `import()`, as a call or as a type.
+      "no-restricted-syntax": [
+        "error",
+        ...[
+          // Same rule as above; `\\u002F` is "/", which a selector cannot hold.
+          "ImportExpression[source.value=/^[^.]|(^|\\u002F)contracts($|\\u002F)/]",
+          "ImportExpression[source.type!='Literal']",
+          "TSImportType[source.value=/^[^.]|(^|\\u002F)contracts($|\\u002F)/]",
+        ].map((selector) => ({
+          selector,
+          message:
+            "packages/shared/src/kernel must not import other packages or contracts.",
+        })),
+      ],
+    },
+  },
+  {
     // React rules apply to the web app only.
     files: ["apps/web/**/*.{ts,tsx}"],
     extends: [reactHooks.configs.flat.recommended],

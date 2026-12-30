@@ -6,12 +6,19 @@
     "./contracts": {
       "require": "./dist/contracts/index.js",
       "default": "./src/contracts/index.ts"
+    },
+    "./kernel": {
+      "require": "./dist/kernel/index.js",
+      "default": "./src/kernel/index.ts"
     }
   },
   "typesVersions": {
     "*": {
       "contracts": [
         "./dist/contracts/index.d.ts"
+      ],
+      "kernel": [
+        "./dist/kernel/index.d.ts"
       ]
     }
   },

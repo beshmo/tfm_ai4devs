@@ -1,6 +1,7 @@
 import { INestApplication } from "@nestjs/common";
 import { NestExpressApplication } from "@nestjs/platform-express";
 import { AllExceptionsFilter } from "./errors/all-exceptions.filter";
+import { replaceJsonBodyError } from "./errors/json-body-error.middleware";
 import { requireJsonContentType } from "./json-content-type.middleware";
 
 export const MAX_BODY_SIZE = "100kb";
@@ -11,5 +12,6 @@ export function configureApp(app: INestApplication): void {
   express.setGlobalPrefix("api");
   express.use(requireJsonContentType);
   express.useBodyParser("json", { limit: MAX_BODY_SIZE });
+  express.use(replaceJsonBodyError);
   express.useGlobalFilters(new AllExceptionsFilter());
 }

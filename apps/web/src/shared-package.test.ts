@@ -1,4 +1,5 @@
 import { LoginRequestSchema, UserSchema } from "@diario/shared/contracts";
+import { CalendarDate } from "@diario/shared/kernel";
 
 describe("@diario/shared/contracts", () => {
   it("validates a login request from web", () => {
@@ -13,5 +14,13 @@ describe("@diario/shared/contracts", () => {
   it("validates a user from web", () => {
     expect(UserSchema.safeParse({ username: "demo" }).success).toBe(true);
     expect(UserSchema.safeParse({ username: "" }).success).toBe(false);
+  });
+});
+
+describe("@diario/shared/kernel", () => {
+  it("handles calendar dates from web", () => {
+    const newYear = CalendarDate.fromIso("2027-01-01");
+
+    expect(newYear.daysSince(CalendarDate.fromIso("2026-12-31"))).toBe(1);
   });
 });

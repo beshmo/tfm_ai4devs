@@ -23,7 +23,11 @@ info:
       300 entries, 600 tasks) does not need it. Single resources are returned bare.
     - **Strict input.** Every request schema has `additionalProperties: false` and length limits
       (data model DM-7); unknown fields are rejected with `400` (OWASP A04, mass assignment).
-      Strings are trimmed by the server; an empty `outcome` or `evidence` is stored as `null`.
+      Strings are trimmed by the server; a text that is empty or blank once trimmed is stored as
+      `null` for `outcome` and `evidence`, and for the objective's `description` and
+      `measurement`. Length limits count Unicode characters (code points) of the trimmed text.
+      The login credentials are the exception: `username` and `password` are not trimmed; they are
+      checked and measured as sent.
     - **Status values** are the stable enum `IN_PROGRESS`, `PAUSED`, `COMPLETED`; Spanish labels
       exist only in the UI and in the exported Markdown.
 

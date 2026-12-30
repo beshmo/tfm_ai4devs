@@ -3,6 +3,8 @@ import {
   LoginRateLimitedError,
   UnauthenticatedError,
 } from "../../application/auth/errors";
+import { ResourceNotFoundError } from "../../application/shared/errors";
+import { InvalidObjectiveError } from "../../domain/objective/objective";
 import type { ErrorResponse } from "./error-response";
 
 export interface HttpErrorMapping {
@@ -32,6 +34,23 @@ export function mapApplicationError(
       status: 429,
       body: { code: "RATE_LIMITED", message: error.message },
       headers: { "Retry-After": String(error.retryAfterSeconds) },
+    };
+  }
+  if (error instanceof ResourceNotFoundError) {
+    return {
+      status: 404,
+      body: { code: "NOT_FOUND", message: error.message },
+    };
+  }
+  // The contract rejects these inputs first: the domain does not rely on it.
+  if (error instanceof InvalidObjectiveError) {
+    return {
+      status: 400,
+      body: {
+        code: "VALIDATION_FAILED",
+        message: "Request validation failed",
+        details: [{ path: error.field, message: error.message }],
+      },
     };
   }
   return undefined;

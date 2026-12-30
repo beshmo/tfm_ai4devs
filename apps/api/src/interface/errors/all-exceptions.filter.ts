@@ -6,8 +6,10 @@ import {
   Logger,
 } from "@nestjs/common";
 import type { Response } from "express";
+import { ClientDateInvalidException } from "../client-date/client-date-invalid.exception";
 import { mapApplicationError } from "./application-error-http";
 import type { ErrorCode, ErrorResponse } from "./error-response";
+import { InvalidJsonBodyException } from "./json-body-error.middleware";
 import { ValidationFailedException } from "./validation-failed.exception";
 
 const CODE_BY_STATUS: Record<number, ErrorCode> = {
@@ -18,6 +20,33 @@ const CODE_BY_STATUS: Record<number, ErrorCode> = {
   415: "UNSUPPORTED_MEDIA_TYPE",
   429: "RATE_LIMITED",
 };
+
+/**
+ * Messages of the exceptions raised by Nest or Express. Their own message can quote
+ * the path, so it is never sent (OWASP A05).
+ */
+const FRAMEWORK_MESSAGE_BY_STATUS: Record<number, string> = {
+  400: "Bad request",
+  401: "Authentication required",
+  404: "Resource not found",
+  413: "Request body is too large",
+  415: "Unsupported Media Type",
+  429: "Too many attempts",
+};
+
+function publicMessage(exception: HttpException): string {
+  if (
+    exception instanceof ValidationFailedException ||
+    exception instanceof InvalidJsonBodyException
+  ) {
+    return exception.message;
+  }
+  // The Express router's error for a path such as `%ZZ`, which Nest wraps as a 400.
+  if (exception.message.startsWith("Failed to decode param")) {
+    return "Request path is not correctly encoded";
+  }
+  return FRAMEWORK_MESSAGE_BY_STATUS[exception.getStatus()];
+}
 
 /** Errors raised by body-parser before the request reaches a controller. */
 function bodyParserError(
@@ -31,17 +60,43 @@ function bodyParserError(
       message: "Request body is too large",
     };
   }
-  if (type === "entity.parse.failed") {
-    return {
-      status: 400,
-      code: "VALIDATION_FAILED",
-      message: "Request body is not valid JSON",
-    };
-  }
   return undefined;
 }
 
 const INTERNAL_ERROR_MESSAGE = "Internal server error";
+
+const STACK_FRAME = /^\s+at /;
+
+/**
+ * What to log for an unexpected error. A database error message can quote the
+ * rejected row or the values sent (OWASP A09), so of a Prisma error, recognised by
+ * name, only the name, the code and the stack positions are logged.
+ */
+function describeForLog(exception: unknown): string {
+  if (!(exception instanceof Error)) return String(exception);
+  if (!exception.name.startsWith("PrismaClient")) {
+    return exception.stack ?? exception.message;
+  }
+  const { code, errorCode } = exception as {
+    code?: unknown;
+    errorCode?: unknown;
+  };
+  const stack = exception.stack ?? "";
+  const messageAt = stack.indexOf(exception.message);
+  // Positions come after the message. If it cannot be located, log none: a line of
+  // the message could look like one.
+  const frames =
+    messageAt < 0
+      ? []
+      : stack
+          .slice(messageAt + exception.message.length)
+          .split("\n")
+          .filter((line) => STACK_FRAME.test(line));
+  return [
+    [exception.name, code ?? errorCode].filter(Boolean).join(" "),
+    ...frames,
+  ].join("\n");
+}
 
 /**
  * Turns every error into the `Error` schema of docs/api/openapi.yaml.
@@ -63,11 +118,24 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return;
     }
 
+    // A 400 with its own code, not `VALIDATION_FAILED`.
+    if (exception instanceof ClientDateInvalidException) {
+      const body: ErrorResponse = {
+        code: "CLIENT_DATE_INVALID",
+        message: exception.message,
+      };
+      response.status(400).json(body);
+      return;
+    }
+
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
       const code = CODE_BY_STATUS[status];
       if (code) {
-        const body: ErrorResponse = { code, message: exception.message };
+        const body: ErrorResponse = {
+          code,
+          message: publicMessage(exception),
+        };
         if (exception instanceof ValidationFailedException) {
           body.details = exception.details;
         }
@@ -86,11 +154,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return;
     }
 
-    this.logger.error(
-      exception instanceof Error
-        ? (exception.stack ?? exception.message)
-        : String(exception),
-    );
+    this.logger.error(describeForLog(exception));
     const body: ErrorResponse = {
       code: "INTERNAL_ERROR",
       message: INTERNAL_ERROR_MESSAGE,

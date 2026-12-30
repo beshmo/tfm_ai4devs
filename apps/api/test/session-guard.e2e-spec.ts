@@ -229,6 +229,8 @@ describe("session guard", () => {
           { method: "GET", path: "/api/auth/me" },
           { method: "POST", path: "/api/auth/login" },
           { method: "GET", path: "/api/health" },
+          { method: "POST", path: "/api/objectives" },
+          { method: "PATCH", path: "/api/objectives/:id" },
         ]),
       );
     });
