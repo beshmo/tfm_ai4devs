@@ -74,7 +74,7 @@ El `401` precede a todo lo que valida la aplicación, pero **no** a los rechazos
 
 La codificación inválida de la ruta (`%ZZ`) la rechaza el router de Express al emparejar, antes del guard. Se acepta como un rechazo de transporte más.
 
-Ningún error repite la entrada: el filtro usa mensajes fijos para toda `HttpException` que no sea propia. El error de JSON cita un trozo del cuerpo y Nest lo convierte en un `BadRequestException` corriente, así que un middleware montado tras el body parser lo sustituye antes por `InvalidJsonBodyException`. El de la ruta solo se distingue por el texto fijo de Express (`Failed to decode param`), que fija un test.
+Ningún error repite la entrada, salvo el nombre de una propiedad no reconocida, en `details[].path`: el filtro usa mensajes fijos para toda `HttpException` que no sea propia. El error de JSON cita un trozo del cuerpo y Nest lo convierte en un `BadRequestException` corriente, así que un middleware montado tras el body parser lo sustituye antes por `InvalidJsonBodyException`. El de la ruta solo se distingue por el texto fijo de Express (`Failed to decode param`), que fija un test.
 
 ### 5. Reglas del texto: forma en el contrato, normalización en el dominio
 
