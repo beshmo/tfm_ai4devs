@@ -71,10 +71,34 @@ const INTERNAL_ERROR_MESSAGE = "Internal server error";
 
 const STACK_FRAME = /^\s+at /;
 
+const SQLSTATE = /^[0-9A-Z]{5}$/;
+/** How the connector writes, inside the message, the code PostgreSQL answered. */
+const CONNECTOR_CODE = /PostgresError \{ code: "([^"]*)"/;
+
+/**
+ * The SQLSTATE of a Prisma error, if it exposes one. Only the first match in the
+ * message counts, as a later one could be text of the rejected row. Other error
+ * types quote the arguments of the call, so their message is not searched.
+ */
+function sqlStateOf(error: Error): string | undefined {
+  const { code, meta } = error as {
+    code?: unknown;
+    meta?: { code?: unknown } | null;
+  };
+  let candidate: unknown;
+  if (code === "P2010") candidate = meta?.code;
+  else if (error.name === "PrismaClientUnknownRequestError") {
+    candidate = CONNECTOR_CODE.exec(error.message)?.[1];
+  }
+  return typeof candidate === "string" && SQLSTATE.test(candidate)
+    ? candidate
+    : undefined;
+}
+
 /**
  * What to log for an unexpected error. A database error message can quote the
  * rejected row or the values sent (OWASP A09), so of a Prisma error, recognised by
- * name, only the name, the code and the stack positions are logged.
+ * name, only the name, the code, the SQLSTATE and the stack positions are logged.
  */
 function describeForLog(exception: unknown): string {
   if (!(exception instanceof Error)) return String(exception);
@@ -96,8 +120,11 @@ function describeForLog(exception: unknown): string {
           .slice(messageAt + exception.message.length)
           .split("\n")
           .filter((line) => STACK_FRAME.test(line));
+  const sqlState = sqlStateOf(exception);
   return [
-    [exception.name, code ?? errorCode].filter(Boolean).join(" "),
+    [exception.name, code ?? errorCode, sqlState && `SQLSTATE ${sqlState}`]
+      .filter(Boolean)
+      .join(" "),
     ...frames,
   ].join("\n");
 }
