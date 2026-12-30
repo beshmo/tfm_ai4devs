@@ -806,7 +806,7 @@ components:
             message: Request validation failed
             details: [{ path: items.0.status, message: Invalid enum value }]
     BadRequest:
-      description: Schema validation failed or invalid `X-Client-Date`
+      description: Malformed JSON, unreadable request body, schema validation failed or invalid `X-Client-Date`
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -1366,7 +1366,10 @@ components:
         message: { type: string }
         details:
           type: array
-          description: Field-level problems, for `VALIDATION_FAILED` and `DUPLICATE_TASK_IN_ENTRY`.
+          maxItems: 20
+          description: >-
+            Field-level problems, for `VALIDATION_FAILED` and `DUPLICATE_TASK_IN_ENTRY`.
+            Only the first 20 entries are kept, in order.
           items:
             type: object
             required: [path, message]
@@ -1375,6 +1378,7 @@ components:
               path:
                 {
                   type: string,
-                  description: "Dotted path, e.g. `items.1.task.code`",
+                  maxLength: 100,
+                  description: "Dotted path, e.g. `items.1.task.code`. A longer path is cut to its first 100 characters",
                 }
               message: { type: string }
