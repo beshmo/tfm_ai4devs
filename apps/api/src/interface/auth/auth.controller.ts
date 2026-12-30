@@ -18,6 +18,7 @@ import { GetCurrentUser } from "../../application/auth/get-current-user";
 import { UnauthenticatedError } from "../../application/auth/errors";
 import { Login } from "../../application/auth/login";
 import { Logout } from "../../application/auth/logout";
+import { SkipClientDate } from "../client-date/skip-client-date.decorator";
 import {
   SESSION_COOKIE_NAME,
   SESSION_COOKIE_PATH,
@@ -28,8 +29,9 @@ import type { SessionConfig } from "../session/session-config";
 import "../session/session-data";
 import { SESSION_CONFIG } from "./auth.tokens";
 import { ExpressSessionHandle } from "./express-session-handle";
-import { ZodValidationPipe } from "./zod-validation.pipe";
+import { ZodValidationPipe } from "../validation/zod-validation.pipe";
 
+@SkipClientDate()
 @Controller("auth")
 export class AuthController {
   constructor(

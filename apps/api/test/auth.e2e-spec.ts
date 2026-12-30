@@ -7,10 +7,10 @@ import type { User } from "../src/domain/user/user";
 import type { UserRepository } from "../src/domain/user/user-repository";
 import {
   AUTH_EVENT_LOG,
-  CLOCK,
   SESSION_CONFIG,
   USER_REPOSITORY,
 } from "../src/interface/auth/auth.tokens";
+import { CLOCK } from "../src/interface/clock/clock.tokens";
 import { createTestApp } from "./helpers";
 
 const MINUTE = 60_000;

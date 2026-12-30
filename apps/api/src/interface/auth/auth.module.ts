@@ -12,14 +12,13 @@ import { Argon2PasswordHasher } from "../../infrastructure/auth/argon2-password-
 import { InMemoryLoginAttemptStore } from "../../infrastructure/auth/in-memory-login-attempt-store";
 import { LoggerAuthEventLog } from "../../infrastructure/auth/logger-auth-event-log";
 import { PostgresSessionStore } from "../../infrastructure/auth/postgres-session-store";
-import { SystemClock } from "../../infrastructure/auth/system-clock";
 import { PrismaUserRepository } from "../../infrastructure/persistence/prisma-user.repository";
 import { PrismaService } from "../../infrastructure/persistence/prisma.service";
+import { CLOCK } from "../clock/clock.tokens";
 import { readSessionConfig } from "../session/session-config";
 import { AuthController } from "./auth.controller";
 import {
   AUTH_EVENT_LOG,
-  CLOCK,
   LOGIN_ATTEMPT_STORE,
   PASSWORD_HASHER,
   SESSION_CONFIG,
@@ -31,7 +30,6 @@ import {
 @Module({
   controllers: [AuthController],
   providers: [
-    { provide: PrismaService, useFactory: () => new PrismaService() },
     {
       provide: USER_REPOSITORY,
       useFactory: (prisma: PrismaService) => new PrismaUserRepository(prisma),
@@ -46,7 +44,6 @@ import {
         return hasher;
       },
     },
-    { provide: CLOCK, useFactory: () => new SystemClock() },
     {
       provide: LOGIN_ATTEMPT_STORE,
       useFactory: () => new InMemoryLoginAttemptStore(),

@@ -4,6 +4,7 @@ import {
   INestApplication,
   Post,
   Get,
+  Logger,
   Module,
 } from "@nestjs/common";
 import { NestExpressApplication } from "@nestjs/platform-express";
@@ -24,7 +25,41 @@ class ProbeController {
   }
 }
 
-@Module({ controllers: [ProbeController] })
+// Stands for the text of a user record inside a database error message, including a
+// line that looks like a stack frame.
+const RECORD_TEXT = "my-private-objective";
+const DATABASE_MESSAGE = `Failing row contains (${RECORD_TEXT}\n    at ${RECORD_TEXT}.ts:1:1)`;
+
+/** An error shaped like the Prisma ones: the stack starts with name and message. */
+function databaseError(code?: string): Error {
+  const error = new Error(DATABASE_MESSAGE);
+  error.name = "PrismaClientUnknownRequestError";
+  error.stack = `${error.name}: ${error.message}\n    at Repository.save (/app/dist/repository.js:10:5)`;
+  return Object.assign(error, code ? { code } : {});
+}
+
+@Controller("db-probe")
+class DatabaseProbeController {
+  @Get("boom")
+  boom(): never {
+    throw databaseError();
+  }
+
+  @Get("coded")
+  coded(): never {
+    throw databaseError("P2000");
+  }
+
+  /** The stack no longer contains the current message. */
+  @Get("rewritten")
+  rewritten(): never {
+    const error = databaseError();
+    error.message = "another message";
+    throw error;
+  }
+}
+
+@Module({ controllers: [ProbeController, DatabaseProbeController] })
 class ProbeModule {}
 
 describe("error handling and request limits", () => {
@@ -124,5 +159,52 @@ describe("error handling and request limits", () => {
     expect(res.body.code).toBe("INTERNAL_ERROR");
     expect(JSON.stringify(res.body)).not.toContain("secret internal detail");
     expect(res.body.stack).toBeUndefined();
+  });
+
+  describe("server log", () => {
+    let log: jest.SpyInstance;
+    beforeEach(() => {
+      log = jest.spyOn(Logger.prototype, "error").mockImplementation(() => {});
+    });
+    afterEach(() => log.mockRestore());
+
+    const logged = () => log.mock.calls.flat().map(String).join("\n");
+    const get = (path: string) => request(app.getHttpServer()).get(path);
+
+    it("keeps the message of a database error out of the response and the log", async () => {
+      const res = await get("/api/db-probe/boom");
+
+      expect(res.status).toBe(500);
+      expect(res.body.code).toBe("INTERNAL_ERROR");
+      expect(JSON.stringify(res.body)).not.toContain(RECORD_TEXT);
+      expect(logged()).not.toContain(RECORD_TEXT);
+      expect(logged()).toContain("PrismaClientUnknownRequestError");
+      expect(logged()).toContain(
+        "at Repository.save (/app/dist/repository.js:10:5)",
+      );
+    });
+
+    it("logs the code of a database error that has one", async () => {
+      await get("/api/db-probe/coded");
+
+      expect(logged()).toContain("P2000");
+      expect(logged()).not.toContain(RECORD_TEXT);
+    });
+
+    it("logs no stack line it cannot tell apart from the message", async () => {
+      await get("/api/db-probe/rewritten");
+
+      expect(logged()).toContain("PrismaClientUnknownRequestError");
+      expect(logged()).not.toContain(RECORD_TEXT);
+    });
+
+    it("keeps message and stack of any other unexpected error", async () => {
+      const res = await get("/api/probe/boom");
+
+      expect(res.status).toBe(500);
+      expect(JSON.stringify(res.body)).not.toContain("secret internal detail");
+      expect(logged()).toContain("secret internal detail at /srv/app/db.ts");
+      expect(logged()).toMatch(/\n\s+at /);
+    });
   });
 });

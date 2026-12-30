@@ -6,6 +6,7 @@ import {
   Logger,
 } from "@nestjs/common";
 import type { Response } from "express";
+import { ClientDateInvalidException } from "../client-date/client-date-invalid.exception";
 import { mapApplicationError } from "./application-error-http";
 import type { ErrorCode, ErrorResponse } from "./error-response";
 import { ValidationFailedException } from "./validation-failed.exception";
@@ -43,6 +44,39 @@ function bodyParserError(
 
 const INTERNAL_ERROR_MESSAGE = "Internal server error";
 
+const STACK_FRAME = /^\s+at /;
+
+/**
+ * What to log for an unexpected error. A database error message can quote the
+ * rejected row or the values sent (OWASP A09), so of a Prisma error, recognised by
+ * name, only the name, the code and the stack positions are logged.
+ */
+function describeForLog(exception: unknown): string {
+  if (!(exception instanceof Error)) return String(exception);
+  if (!exception.name.startsWith("PrismaClient")) {
+    return exception.stack ?? exception.message;
+  }
+  const { code, errorCode } = exception as {
+    code?: unknown;
+    errorCode?: unknown;
+  };
+  const stack = exception.stack ?? "";
+  const messageAt = stack.indexOf(exception.message);
+  // Positions come after the message. If it cannot be located, log none: a line of
+  // the message could look like one.
+  const frames =
+    messageAt < 0
+      ? []
+      : stack
+          .slice(messageAt + exception.message.length)
+          .split("\n")
+          .filter((line) => STACK_FRAME.test(line));
+  return [
+    [exception.name, code ?? errorCode].filter(Boolean).join(" "),
+    ...frames,
+  ].join("\n");
+}
+
 /**
  * Turns every error into the `Error` schema of docs/api/openapi.yaml.
  * Unexpected errors are logged on the server and never echoed to the client (OWASP A05).
@@ -60,6 +94,16 @@ export class AllExceptionsFilter implements ExceptionFilter {
         .set(mapped.headers ?? {})
         .status(mapped.status)
         .json(mapped.body);
+      return;
+    }
+
+    // A 400 with its own code, not `VALIDATION_FAILED`.
+    if (exception instanceof ClientDateInvalidException) {
+      const body: ErrorResponse = {
+        code: "CLIENT_DATE_INVALID",
+        message: exception.message,
+      };
+      response.status(400).json(body);
       return;
     }
 
@@ -86,11 +130,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return;
     }
 
-    this.logger.error(
-      exception instanceof Error
-        ? (exception.stack ?? exception.message)
-        : String(exception),
-    );
+    this.logger.error(describeForLog(exception));
     const body: ErrorResponse = {
       code: "INTERNAL_ERROR",
       message: INTERNAL_ERROR_MESSAGE,
