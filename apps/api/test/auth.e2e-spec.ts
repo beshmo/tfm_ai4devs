@@ -19,6 +19,11 @@ const DAY = 24 * 60 * MINUTE;
 // Passwords are generated per run: no password literal lives in the repository.
 const newPassword = () => randomBytes(18).toString("base64url");
 const PASSWORDS = { demo: newPassword(), demo2: newPassword() };
+// A login that would count as a failed attempt if it reached the controller.
+const WRONG_LOGIN = JSON.stringify({
+  username: "demo",
+  password: newPassword(),
+});
 
 class InMemoryUsers implements UserRepository {
   constructor(private readonly users: User[]) {}
@@ -211,14 +216,14 @@ describe("auth endpoints", () => {
       415,
       "UNSUPPORTED_MEDIA_TYPE",
       { "Content-Type": "application/json; charset=iso-8859-1" },
-      "{}",
+      WRONG_LOGIN,
     ],
     [
       "an unsupported content encoding",
       415,
       "UNSUPPORTED_MEDIA_TYPE",
       { "Content-Encoding": "foo" },
-      "{}",
+      WRONG_LOGIN,
     ],
     [
       "an unreadable gzip body",
@@ -256,6 +261,19 @@ describe("auth endpoints", () => {
       expect((await good()).status).toBe(200);
     },
   );
+
+  it("answers 415 to an empty form login without session with an unsupported charset", async () => {
+    const res = await request(server())
+      .post("/api/auth/login")
+      .set("Content-Type", "application/x-www-form-urlencoded; charset=foo")
+      .set("Content-Length", "0");
+
+    expect(res.status).toBe(415);
+    expect(res.body).toEqual({
+      code: "UNSUPPORTED_MEDIA_TYPE",
+      message: "Unsupported Media Type",
+    });
+  });
 
   it("does not echo the password in a validation error", async () => {
     const secret = newPassword();

@@ -12,6 +12,12 @@ export function configureApp(app: INestApplication): void {
   express.setGlobalPrefix("api");
   express.use(requireJsonContentType);
   express.useBodyParser("json", { limit: MAX_BODY_SIZE });
+  // The API only accepts JSON, but Nest adds its own form parser on `init()` unless one
+  // is mounted: it would run after `replaceJsonBodyError` and its errors would be a 500.
+  express.useBodyParser("urlencoded", {
+    limit: MAX_BODY_SIZE,
+    extended: false,
+  });
   express.use(replaceJsonBodyError);
   express.useGlobalFilters(new AllExceptionsFilter());
 }

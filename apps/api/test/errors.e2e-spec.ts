@@ -299,4 +299,85 @@ describe("error handling and request limits", () => {
       expect(res.body.code).toBe("PAYLOAD_TOO_LARGE");
     });
   });
+
+  // Nest's own form parser reads a request that declares `Content-Length: 0`, which the
+  // content type check lets through.
+  describe("empty form request", () => {
+    let log: jest.SpyInstance;
+    beforeEach(() => {
+      log = jest.spyOn(Logger.prototype, "error").mockImplementation(() => {});
+    });
+    afterEach(() => log.mockRestore());
+
+    const post = (headers: Record<string, string> = {}) =>
+      request(app.getHttpServer())
+        .post("/api/probe")
+        .set("Content-Type", "application/x-www-form-urlencoded")
+        .set("Content-Length", "0")
+        .set(headers);
+
+    it.each<[string, Record<string, string>, number, object]>([
+      [
+        "an unsupported charset",
+        { "Content-Type": "application/x-www-form-urlencoded; charset=foo" },
+        415,
+        {
+          code: "UNSUPPORTED_MEDIA_TYPE",
+          message: "Unsupported Media Type",
+        },
+      ],
+      [
+        "an unsupported content encoding",
+        { "Content-Encoding": "foo" },
+        415,
+        {
+          code: "UNSUPPORTED_MEDIA_TYPE",
+          message: "Unsupported Media Type",
+        },
+      ],
+      [
+        "an empty body declared as gzip",
+        { "Content-Encoding": "gzip" },
+        400,
+        {
+          code: "VALIDATION_FAILED",
+          message: "Request body could not be read",
+        },
+      ],
+    ])("rejects %s without logging", async (_case, headers, status, body) => {
+      const res = await post(headers);
+
+      expect(res.status).toBe(status);
+      expect(res.body).toEqual(body);
+      expect(log).not.toHaveBeenCalled();
+    });
+
+    it("accepts it without those headers", async () => {
+      const res = await post();
+
+      expect(res.status).toBe(201);
+      expect(res.body).toEqual({ received: {} });
+    });
+
+    it("accepts an empty POST without Content-Type", async () => {
+      const res = await request(app.getHttpServer()).post("/api/probe");
+
+      expect(res.status).toBe(201);
+      expect(res.body).toEqual({});
+    });
+
+    it("responds 415 to a form with content", async () => {
+      const res = await request(app.getHttpServer())
+        .post("/api/probe")
+        .type("form")
+        .send("text=SECRETO");
+
+      expect(res.status).toBe(415);
+      expect(res.body).toEqual({
+        code: "UNSUPPORTED_MEDIA_TYPE",
+        message: "Unsupported Media Type",
+      });
+      expect(log).not.toHaveBeenCalled();
+    });
+  });
 });
