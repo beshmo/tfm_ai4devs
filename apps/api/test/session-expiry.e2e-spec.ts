@@ -165,4 +165,31 @@ describe("session idle expiry (in-memory store)", () => {
     expect(res.status).toBe(401);
     expect(setCookies(res).filter((c) => c.startsWith("sid="))).toEqual([]);
   });
+
+  it.each<[string, Record<string, string>, string]>([
+    [
+      "a body in an unsupported content encoding",
+      { "Content-Type": "application/json" },
+      "{}",
+    ],
+    [
+      "an empty form in an unsupported content encoding",
+      {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Content-Length": "0",
+      },
+      "",
+    ],
+  ])("does not renew the session on %s", async (_case, headers, body) => {
+    const cookie = await loginCookie();
+
+    const req = request(app.getHttpServer())
+      .post("/api/objectives")
+      .set("Cookie", cookie)
+      .set({ ...headers, "Content-Encoding": "foo" });
+    const res = await (body ? req.send(body) : req);
+
+    expect(res.status).toBe(415);
+    expect(setCookies(res)).toEqual([]);
+  });
 });

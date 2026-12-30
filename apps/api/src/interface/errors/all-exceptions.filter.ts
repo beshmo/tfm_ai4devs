@@ -9,7 +9,10 @@ import type { Response } from "express";
 import { ClientDateInvalidException } from "../client-date/client-date-invalid.exception";
 import { mapApplicationError } from "./application-error-http";
 import type { ErrorCode, ErrorResponse } from "./error-response";
-import { InvalidJsonBodyException } from "./json-body-error.middleware";
+import {
+  InvalidJsonBodyException,
+  UnreadableBodyException,
+} from "./json-body-error.middleware";
 import { ValidationFailedException } from "./validation-failed.exception";
 
 const CODE_BY_STATUS: Record<number, ErrorCode> = {
@@ -37,7 +40,8 @@ const FRAMEWORK_MESSAGE_BY_STATUS: Record<number, string> = {
 function publicMessage(exception: HttpException): string {
   if (
     exception instanceof ValidationFailedException ||
-    exception instanceof InvalidJsonBodyException
+    exception instanceof InvalidJsonBodyException ||
+    exception instanceof UnreadableBodyException
   ) {
     return exception.message;
   }

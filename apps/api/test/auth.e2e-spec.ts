@@ -19,6 +19,11 @@ const DAY = 24 * 60 * MINUTE;
 // Passwords are generated per run: no password literal lives in the repository.
 const newPassword = () => randomBytes(18).toString("base64url");
 const PASSWORDS = { demo: newPassword(), demo2: newPassword() };
+// A login that would count as a failed attempt if it reached the controller.
+const WRONG_LOGIN = JSON.stringify({
+  username: "demo",
+  password: newPassword(),
+});
 
 class InMemoryUsers implements UserRepository {
   constructor(private readonly users: User[]) {}
@@ -204,6 +209,71 @@ describe("auth endpoints", () => {
       expect(events.failed).toEqual([]);
     },
   );
+
+  it.each<[string, number, string, Record<string, string>, string]>([
+    [
+      "an unsupported charset",
+      415,
+      "UNSUPPORTED_MEDIA_TYPE",
+      { "Content-Type": "application/json; charset=iso-8859-1" },
+      WRONG_LOGIN,
+    ],
+    [
+      "an unsupported content encoding",
+      415,
+      "UNSUPPORTED_MEDIA_TYPE",
+      { "Content-Encoding": "foo" },
+      WRONG_LOGIN,
+    ],
+    [
+      "an unreadable gzip body",
+      400,
+      "VALIDATION_FAILED",
+      { "Content-Encoding": "gzip" },
+      "not gzip",
+    ],
+    [
+      "a body over 100 kB",
+      413,
+      "PAYLOAD_TOO_LARGE",
+      {},
+      JSON.stringify({ username: "demo", password: "a".repeat(101 * 1024) }),
+    ],
+  ])(
+    "rejects a login without session with %s and does not count it",
+    async (_, status, code, headers, body) => {
+      // Sends the bytes as they are: supertest would turn a Buffer into JSON.
+      const send = () =>
+        request(server())
+          .post("/api/auth/login")
+          .set("Content-Type", "application/json")
+          .set(headers)
+          .serialize((raw) => raw)
+          .send(Buffer.from(body));
+
+      const res = await send();
+
+      expect(res.status).toBe(status);
+      expect(res.body.code).toBe(code);
+      for (let i = 0; i < 3; i++) await send();
+      expect(events.failed).toEqual([]);
+      expect(events.blocked).toEqual([]);
+      expect((await good()).status).toBe(200);
+    },
+  );
+
+  it("answers 415 to an empty form login without session with an unsupported charset", async () => {
+    const res = await request(server())
+      .post("/api/auth/login")
+      .set("Content-Type", "application/x-www-form-urlencoded; charset=foo")
+      .set("Content-Length", "0");
+
+    expect(res.status).toBe(415);
+    expect(res.body).toEqual({
+      code: "UNSUPPORTED_MEDIA_TYPE",
+      message: "Unsupported Media Type",
+    });
+  });
 
   it("does not echo the password in a validation error", async () => {
     const secret = newPassword();

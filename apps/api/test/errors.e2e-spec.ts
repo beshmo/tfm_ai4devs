@@ -7,6 +7,7 @@ import {
   Logger,
   Module,
 } from "@nestjs/common";
+import { Gunzip, gzipSync } from "node:zlib";
 import { NestExpressApplication } from "@nestjs/platform-express";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
@@ -205,6 +206,203 @@ describe("error handling and request limits", () => {
       expect(JSON.stringify(res.body)).not.toContain("secret internal detail");
       expect(logged()).toContain("secret internal detail at /srv/app/db.ts");
       expect(logged()).toMatch(/\n\s+at /);
+    });
+  });
+
+  describe("body charset and content encoding", () => {
+    let log: jest.SpyInstance;
+    beforeEach(() => {
+      log = jest.spyOn(Logger.prototype, "error").mockImplementation(() => {});
+    });
+    afterEach(() => log.mockRestore());
+
+    /** Sends the bytes as they are: supertest would turn a Buffer into JSON. */
+    const post = (body: Buffer, headers: Record<string, string> = {}) =>
+      request(app.getHttpServer())
+        .post("/api/probe")
+        .set("Content-Type", "application/json")
+        .set(headers)
+        .serialize((raw) => raw)
+        .send(body);
+
+    const JSON_BODY = JSON.stringify({ text: "SECRETO" });
+    const gzip = { "Content-Encoding": "gzip" };
+
+    it.each<[string, Record<string, string>]>([
+      [
+        "charset iso-8859-1",
+        { "Content-Type": "application/json; charset=iso-8859-1" },
+      ],
+      ["charset foo", { "Content-Type": "application/json; charset=foo" }],
+      [
+        "charset utf-foo",
+        { "Content-Type": "application/json; charset=utf-foo" },
+      ],
+      ["content encoding foo", { "Content-Encoding": "foo" }],
+    ])(
+      "responds 415 to the unsupported %s without logging",
+      async (_case, headers) => {
+        const res = await post(Buffer.from(JSON_BODY), headers);
+
+        expect(res.status).toBe(415);
+        expect(res.body).toEqual({
+          code: "UNSUPPORTED_MEDIA_TYPE",
+          message: "Unsupported Media Type",
+        });
+        expect(log).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      ["is not gzip", Buffer.from(JSON_BODY)],
+      ["is a truncated gzip", gzipSync(JSON_BODY).subarray(0, -10)],
+    ])(
+      "responds 400 to a gzip body that %s without logging",
+      async (_case, body) => {
+        const res = await post(body, gzip);
+
+        expect(res.status).toBe(400);
+        expect(res.body).toEqual({
+          code: "VALIDATION_FAILED",
+          message: "Request body could not be read",
+        });
+        expect(log).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each<[string, Buffer, Record<string, string>]>([
+      ["a gzip body", gzipSync(JSON.stringify({ text: "é" })), gzip],
+      [
+        "a utf-16 body",
+        Buffer.from(`\ufeff${JSON.stringify({ text: "é" })}`, "utf16le"),
+        { "Content-Type": "application/json; charset=utf-16" },
+      ],
+      [
+        "a utf-7 body",
+        Buffer.from('{"text":"+AOk-"}'),
+        { "Content-Type": "application/json; charset=utf-7" },
+      ],
+    ])("decodes %s", async (_case, body, headers) => {
+      const res = await post(body, headers);
+
+      expect(res.status).toBe(201);
+      expect(res.body).toEqual({ received: { text: "é" } });
+    });
+
+    it("responds 500 and logs when decompressing runs out of memory", async () => {
+      // `zlib.createGunzip` is read-only, so the fault goes into the stream it builds.
+      const spy = jest
+        .spyOn(Gunzip.prototype, "_transform")
+        .mockImplementation((_chunk, _encoding, callback) =>
+          callback(
+            Object.assign(new Error("out of memory"), { code: "Z_MEM_ERROR" }),
+          ),
+        );
+
+      try {
+        const res = await post(gzipSync(JSON_BODY), gzip);
+
+        expect(spy).toHaveBeenCalled();
+        expect(res.status).toBe(500);
+        expect(res.body).toEqual({
+          code: "INTERNAL_ERROR",
+          message: "Internal server error",
+        });
+        expect(log).toHaveBeenCalledTimes(1);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it("responds 413 to a gzip body over 100 kB once decompressed", async () => {
+      const body = gzipSync(JSON.stringify({ text: "a".repeat(101 * 1024) }));
+      expect(body.length).toBeLessThan(100 * 1024);
+
+      const res = await post(body, gzip);
+
+      expect(res.status).toBe(413);
+      expect(res.body.code).toBe("PAYLOAD_TOO_LARGE");
+    });
+  });
+
+  // Nest's own form parser reads a request that declares `Content-Length: 0`, which the
+  // content type check lets through.
+  describe("empty form request", () => {
+    let log: jest.SpyInstance;
+    beforeEach(() => {
+      log = jest.spyOn(Logger.prototype, "error").mockImplementation(() => {});
+    });
+    afterEach(() => log.mockRestore());
+
+    const post = (headers: Record<string, string> = {}) =>
+      request(app.getHttpServer())
+        .post("/api/probe")
+        .set("Content-Type", "application/x-www-form-urlencoded")
+        .set("Content-Length", "0")
+        .set(headers);
+
+    it.each<[string, Record<string, string>, number, object]>([
+      [
+        "an unsupported charset",
+        { "Content-Type": "application/x-www-form-urlencoded; charset=foo" },
+        415,
+        {
+          code: "UNSUPPORTED_MEDIA_TYPE",
+          message: "Unsupported Media Type",
+        },
+      ],
+      [
+        "an unsupported content encoding",
+        { "Content-Encoding": "foo" },
+        415,
+        {
+          code: "UNSUPPORTED_MEDIA_TYPE",
+          message: "Unsupported Media Type",
+        },
+      ],
+      [
+        "an empty body declared as gzip",
+        { "Content-Encoding": "gzip" },
+        400,
+        {
+          code: "VALIDATION_FAILED",
+          message: "Request body could not be read",
+        },
+      ],
+    ])("rejects %s without logging", async (_case, headers, status, body) => {
+      const res = await post(headers);
+
+      expect(res.status).toBe(status);
+      expect(res.body).toEqual(body);
+      expect(log).not.toHaveBeenCalled();
+    });
+
+    it("accepts it without those headers", async () => {
+      const res = await post();
+
+      expect(res.status).toBe(201);
+      expect(res.body).toEqual({ received: {} });
+    });
+
+    it("accepts an empty POST without Content-Type", async () => {
+      const res = await request(app.getHttpServer()).post("/api/probe");
+
+      expect(res.status).toBe(201);
+      expect(res.body).toEqual({});
+    });
+
+    it("responds 415 to a form with content", async () => {
+      const res = await request(app.getHttpServer())
+        .post("/api/probe")
+        .type("form")
+        .send("text=SECRETO");
+
+      expect(res.status).toBe(415);
+      expect(res.body).toEqual({
+        code: "UNSUPPORTED_MEDIA_TYPE",
+        message: "Unsupported Media Type",
+      });
+      expect(log).not.toHaveBeenCalled();
     });
   });
 });

@@ -176,6 +176,21 @@ describe("X-Client-Date", () => {
       expect(res.body.code).toBe("VALIDATION_FAILED");
     });
 
+    it("rejects an unreadable body before the session and the date", async () => {
+      const res = await request(server())
+        .patch(VALID_PATH)
+        .set("Content-Type", "application/json")
+        .set("Content-Encoding", "gzip")
+        .serialize((raw) => raw)
+        .send(Buffer.from("not gzip SECRETO"));
+
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({
+        code: "VALIDATION_FAILED",
+        message: "Request body could not be read",
+      });
+    });
+
     it("rejects a badly encoded path before the session and the date", async () => {
       const res = await request(server()).patch("/api/date-probe/%ZZ").send({});
 

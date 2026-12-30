@@ -11,8 +11,9 @@ info:
 
     ## Conventions
 
-    - **JSON only.** Requests with a body must send `Content-Type: application/json`
-      (otherwise `415`). Bodies larger than 100 kB are rejected with `413`.
+    - **JSON only.** Requests with a body must send `Content-Type: application/json`, with a
+      supported `charset` (UTF family) and `Content-Encoding` if they declare them (otherwise
+      `415`). Bodies larger than 100 kB, also once decompressed, are rejected with `413`.
     - **Calendar dates** are `YYYY-MM-DD` strings with no time or time zone (RNF-4,
       `CalendarDate`). Ranges are inclusive at both ends. Technical timestamps are never exposed.
     - **Public identifiers.** An entry is identified by its date (`/entries/2026-03-10`), a task
@@ -59,7 +60,7 @@ info:
 
     | HTTP | `code`                    | When                                                          |
     | ---- | ------------------------- | ------------------------------------------------------------- |
-    | 400  | `VALIDATION_FAILED`       | Body, path or query do not match the schema                   |
+    | 400  | `VALIDATION_FAILED`       | Body, path or query do not match the schema, or unreadable body |
     | 400  | `CLIENT_DATE_INVALID`     | `X-Client-Date` missing, malformed or outside ±1 day          |
     | 401  | `UNAUTHENTICATED`         | No valid session                                              |
     | 401  | `INVALID_CREDENTIALS`     | Wrong user or password (generic, RF-1)                        |
@@ -68,7 +69,7 @@ info:
     | 409  | `OBJECTIVE_HAS_TASKS`     | Deleting an objective with linked tasks (RF-30)               |
     | 409  | `TASK_CODE_CONFLICT`      | Task code allocation still failing after the bounded retries (RNF-5); safe to retry |
     | 413  | `PAYLOAD_TOO_LARGE`       | Body over 100 kB                                              |
-    | 415  | `UNSUPPORTED_MEDIA_TYPE`  | Body that is not `application/json`                           |
+    | 415  | `UNSUPPORTED_MEDIA_TYPE`  | Body not `application/json`, or unsupported `charset`/`Content-Encoding` |
     | 422  | `ENTRY_DATE_IN_FUTURE`    | Entry date after the client's today (RF-7)                    |
     | 422  | `DUPLICATE_TASK_IN_ENTRY` | The same task appears twice in the submitted items (RF-11)    |
     | 429  | `RATE_LIMITED`            | Too many login attempts                                       |
@@ -144,6 +145,8 @@ paths:
                   code: INVALID_CREDENTIALS,
                   message: Invalid username or password,
                 }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "429": { $ref: "#/components/responses/RateLimited" }
 
   /auth/logout:
@@ -159,7 +162,10 @@ paths:
             Set-Cookie:
               description: Expired `sid` cookie
               schema: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
 
   /auth/me:
     get:
@@ -850,7 +856,7 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
     UnsupportedMediaType:
-      description: Body is not `application/json`
+      description: Body is not `application/json`, or its `charset` or `Content-Encoding` is not supported
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
