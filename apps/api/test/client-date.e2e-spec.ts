@@ -7,11 +7,13 @@ import {
   Patch,
 } from "@nestjs/common";
 import * as argon2 from "argon2";
+import type { CalendarDate } from "@diario/shared/kernel";
 import request from "supertest";
 import { z } from "zod";
 import type { User } from "../src/domain/user/user";
 import type { UserRepository } from "../src/domain/user/user-repository";
 import { USER_REPOSITORY } from "../src/interface/auth/auth.tokens";
+import { ClientDate } from "../src/interface/client-date/client-date.decorator";
 import { CLOCK } from "../src/interface/clock/clock.tokens";
 import { ZodValidationPipe } from "../src/interface/validation/zod-validation.pipe";
 import { createTestApp } from "./helpers";
@@ -30,8 +32,9 @@ class DateProbeController {
   write(
     @Param(new ZodValidationPipe(ParamSchema)) _params: unknown,
     @Body(new ZodValidationPipe(BodySchema)) body: unknown,
+    @ClientDate() clientDate: CalendarDate,
   ) {
-    return { received: body };
+    return { received: body, clientDate };
   }
 }
 
@@ -106,6 +109,7 @@ describe("X-Client-Date", () => {
         const res = await write(date).send({ text: "x" });
 
         expect(res.status).toBe(200);
+        expect(res.body.clientDate).toBe(date);
       },
     );
 
@@ -161,6 +165,22 @@ describe("X-Client-Date", () => {
 
       expect(res.status).toBe(415);
       expect(res.body.code).toBe("UNSUPPORTED_MEDIA_TYPE");
+    });
+
+    it("rejects malformed JSON before looking at the date", async () => {
+      const res = await write()
+        .set("Content-Type", "application/json")
+        .send("{not json");
+
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe("VALIDATION_FAILED");
+    });
+
+    it("rejects a badly encoded path before the session and the date", async () => {
+      const res = await request(server()).patch("/api/date-probe/%ZZ").send({});
+
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe("VALIDATION_FAILED");
     });
 
     it("rejects a body over 100 kB before looking at the date", async () => {

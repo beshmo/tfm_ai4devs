@@ -9,6 +9,7 @@ import type { Response } from "express";
 import { ClientDateInvalidException } from "../client-date/client-date-invalid.exception";
 import { mapApplicationError } from "./application-error-http";
 import type { ErrorCode, ErrorResponse } from "./error-response";
+import { InvalidJsonBodyException } from "./json-body-error.middleware";
 import { ValidationFailedException } from "./validation-failed.exception";
 
 const CODE_BY_STATUS: Record<number, ErrorCode> = {
@@ -20,6 +21,33 @@ const CODE_BY_STATUS: Record<number, ErrorCode> = {
   429: "RATE_LIMITED",
 };
 
+/**
+ * Messages of the exceptions raised by Nest or Express. Their own message can quote
+ * the path, so it is never sent (OWASP A05).
+ */
+const FRAMEWORK_MESSAGE_BY_STATUS: Record<number, string> = {
+  400: "Bad request",
+  401: "Authentication required",
+  404: "Resource not found",
+  413: "Request body is too large",
+  415: "Unsupported Media Type",
+  429: "Too many attempts",
+};
+
+function publicMessage(exception: HttpException): string {
+  if (
+    exception instanceof ValidationFailedException ||
+    exception instanceof InvalidJsonBodyException
+  ) {
+    return exception.message;
+  }
+  // The Express router's error for a path such as `%ZZ`, which Nest wraps as a 400.
+  if (exception.message.startsWith("Failed to decode param")) {
+    return "Request path is not correctly encoded";
+  }
+  return FRAMEWORK_MESSAGE_BY_STATUS[exception.getStatus()];
+}
+
 /** Errors raised by body-parser before the request reaches a controller. */
 function bodyParserError(
   exception: unknown,
@@ -30,13 +58,6 @@ function bodyParserError(
       status: 413,
       code: "PAYLOAD_TOO_LARGE",
       message: "Request body is too large",
-    };
-  }
-  if (type === "entity.parse.failed") {
-    return {
-      status: 400,
-      code: "VALIDATION_FAILED",
-      message: "Request body is not valid JSON",
     };
   }
   return undefined;
@@ -111,7 +132,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const status = exception.getStatus();
       const code = CODE_BY_STATUS[status];
       if (code) {
-        const body: ErrorResponse = { code, message: exception.message };
+        const body: ErrorResponse = {
+          code,
+          message: publicMessage(exception),
+        };
         if (exception instanceof ValidationFailedException) {
           body.details = exception.details;
         }

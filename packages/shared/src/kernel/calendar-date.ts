@@ -47,6 +47,8 @@ export class CalendarDate {
 
   /** Accepts only `YYYY-MM-DD` dates that exist, from year 0001 to 9999. */
   static fromIso(text: string): CalendarDate {
+    // `exec` would turn another value, such as an array, into text and accept it.
+    if (typeof text !== "string") throw new InvalidCalendarDateError();
     const match = ISO_DATE.exec(text);
     if (!match) throw new InvalidCalendarDateError();
     const [year, month, day] = match.slice(1).map(Number);

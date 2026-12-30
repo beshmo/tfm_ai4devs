@@ -42,6 +42,18 @@ describe("CalendarDate", () => {
       expect(() => date(text)).toThrow(InvalidCalendarDateError);
     });
 
+    it.each([
+      ["an array", ["2026-01-01"]],
+      ["an object with toString", { toString: () => "2026-01-01" }],
+      ["a number", 20260101],
+      ["null", null],
+      ["undefined", undefined],
+    ])("rejects %s, which is not a string", (_case, value) => {
+      expect(() => date(value as unknown as string)).toThrow(
+        InvalidCalendarDateError,
+      );
+    });
+
     it("does not repeat the received value in the error", () => {
       expect(() => date("secret-text")).toThrow(InvalidCalendarDateError);
       try {

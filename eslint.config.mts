@@ -74,6 +74,20 @@ export default defineConfig([
           ],
         },
       ],
+      // `no-restricted-imports` does not see `import()`, as a call or as a type.
+      "no-restricted-syntax": [
+        "error",
+        ...[
+          // Same rule as above; `\\u002F` is "/", which a selector cannot hold.
+          "ImportExpression[source.value=/^[^.]|(^|\\u002F)contracts($|\\u002F)/]",
+          "ImportExpression[source.type!='Literal']",
+          "TSImportType[source.value=/^[^.]|(^|\\u002F)contracts($|\\u002F)/]",
+        ].map((selector) => ({
+          selector,
+          message:
+            "packages/shared/src/kernel must not import other packages or contracts.",
+        })),
+      ],
     },
   },
   {

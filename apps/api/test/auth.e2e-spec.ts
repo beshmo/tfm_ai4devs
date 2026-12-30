@@ -188,6 +188,23 @@ describe("auth endpoints", () => {
     },
   );
 
+  it.each(['{"username": SECRETO}', "SECRETO", '{"password": "SECRETO'])(
+    "answers a fixed message to the malformed login body %s",
+    async (body) => {
+      const res = await request(app.getHttpServer())
+        .post("/api/auth/login")
+        .set("Content-Type", "application/json")
+        .send(body);
+
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({
+        code: "VALIDATION_FAILED",
+        message: "Request body is not valid JSON",
+      });
+      expect(events.failed).toEqual([]);
+    },
+  );
+
   it("does not echo the password in a validation error", async () => {
     const secret = newPassword();
 

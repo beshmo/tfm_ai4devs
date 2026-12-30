@@ -132,6 +132,19 @@ describe("objective endpoints", () => {
       expect(res.body).toMatchObject({ description: null, measurement: null });
     });
 
+    it("accepts texts at the limit, counting emojis as one character", async () => {
+      const texts = {
+        title: "\u{1F600}".repeat(200),
+        description: "\u{1F600}".repeat(2000),
+        measurement: "\u{1F600}".repeat(2000),
+      };
+
+      const res = await create().send(texts);
+
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject(texts);
+    });
+
     it("accepts two objectives with the same title", async () => {
       const first = await create().send({ title: "Same" });
       const second = await create().send({ title: "Same" });
@@ -146,6 +159,16 @@ describe("objective endpoints", () => {
       ["with an empty title", { title: "" }, "title"],
       ["with a blank title", { title: " \t\n " }, "title"],
       ["with a long title", { title: "a".repeat(201) }, "title"],
+      [
+        "with a long description",
+        { title: "T", description: "a".repeat(2001) },
+        "description",
+      ],
+      [
+        "with a long measurement",
+        { title: "T", measurement: "a".repeat(2001) },
+        "measurement",
+      ],
       ["with an unknown property", { title: "T", userId: "x" }, "userId"],
       ["with an id", { title: "T", id: randomUUID() }, "id"],
       ["with archived", { title: "T", archived: true }, "archived"],
@@ -186,6 +209,16 @@ describe("objective endpoints", () => {
         description: "Description",
         measurement: "Measurement",
       });
+    });
+
+    it("edits an archived objective, which stays archived", async () => {
+      const id = await stored();
+      repository.rows[0].archived = true;
+
+      const res = await edit(id).send({ title: "New" });
+
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ title: "New", archived: true });
     });
 
     it.each([null, "", "  "])("clears a text sent as %j", async (value) => {
@@ -246,6 +279,59 @@ describe("objective endpoints", () => {
         body: foreign.body,
       });
       expect(repository.rows).toEqual(before);
+    });
+  });
+
+  describe("errors never repeat the request", () => {
+    const SENT = "SECRETO";
+
+    it.each(['{"title": SECRETO}', "SECRETO", '{"SECRETO": '])(
+      "answers a fixed message to the malformed body %s",
+      async (body) => {
+        const res = await create()
+          .set("Content-Type", "application/json")
+          .send(body);
+
+        expect(res.status).toBe(400);
+        expect(res.body).toEqual({
+          code: "VALIDATION_FAILED",
+          message: "Request body is not valid JSON",
+        });
+      },
+    );
+
+    it.each([
+      ["patch", true],
+      ["patch", false],
+      ["put", true],
+      ["put", false],
+    ] as const)(
+      "answers a fixed message to a badly encoded path (%s, session: %s)",
+      async (method, withSession) => {
+        const req = request(server())[method](`/api/objectives/${SENT}%ZZ`);
+        if (withSession) req.set("Cookie", cookie);
+
+        const res = await req.send({ title: "Title" });
+
+        expect(res.status).toBe(400);
+        expect(res.body).toEqual({
+          code: "VALIDATION_FAILED",
+          message: "Request path is not correctly encoded",
+        });
+        expect(repository.updated).toEqual([]);
+      },
+    );
+
+    it("does not repeat the path of an unknown route", async () => {
+      const res = await request(server())
+        .get(`/api/${SENT}`)
+        .set("Cookie", cookie);
+
+      expect(res.status).toBe(404);
+      expect(res.body).toEqual({
+        code: "NOT_FOUND",
+        message: "Resource not found",
+      });
     });
   });
 

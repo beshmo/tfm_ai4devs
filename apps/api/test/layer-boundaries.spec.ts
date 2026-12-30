@@ -121,6 +121,30 @@ describe("shared kernel stays pure", () => {
     expect(errors.map((e) => e.ruleId)).toContain("no-restricted-imports");
   });
 
+  const dynamic = (source: string) =>
+    `export const x = () => import("${source}");\n`;
+  const asType = (source: string) => `export type X = import("${source}").A;\n`;
+
+  it.each([
+    ["dynamic", dynamic("zod")],
+    ["dynamic", dynamic("../contracts")],
+    ["dynamic", "export const x = (name: string) => import(name);\n"],
+    ["type", asType("zod")],
+    ["type", asType("@diario/shared/contracts")],
+    ["type", asType("../contracts/auth")],
+  ])("rejects a %s import: %s", (_kind, code) => {
+    const errors = lintFile(kernelFile, code);
+
+    expect(errors.map((e) => e.ruleId)).toContain("no-restricted-syntax");
+  });
+
+  it.each([dynamic("./calendar-date"), asType("./calendar-date")])(
+    "allows its own code imported as %s",
+    (code) => {
+      expect(lintFile(kernelFile, code)).toEqual([]);
+    },
+  );
+
   it("allows a relative import of its own code", () => {
     expect(lintFile(kernelFile, importing("./calendar-date"))).toEqual([]);
   });
