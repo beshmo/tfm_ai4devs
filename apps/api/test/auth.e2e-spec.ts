@@ -275,6 +275,45 @@ describe("auth endpoints", () => {
     });
   });
 
+  it.each<[string, string, (details: unknown[]) => void]>([
+    [
+      "9000 unknown properties",
+      JSON.stringify(
+        Object.fromEntries(
+          Array.from({ length: 9000 }, (_, index) => [`p${index}`, 0]),
+        ),
+      ),
+      (details) => expect(details).toHaveLength(20),
+    ],
+    [
+      "an unknown property name of 90 kB",
+      JSON.stringify({
+        username: "demo",
+        password: "x",
+        ["a".repeat(90 * 1024)]: 0,
+      }),
+      (details) =>
+        expect(details).toEqual([
+          expect.objectContaining({ path: "a".repeat(100) }),
+        ]),
+    ],
+  ])(
+    "bounds the validation details of a login with %s",
+    async (_case, body, expectDetails) => {
+      expect(Buffer.byteLength(body)).toBeLessThan(100 * 1024);
+
+      const res = await request(app.getHttpServer())
+        .post("/api/auth/login")
+        .set("Content-Type", "application/json")
+        .send(body);
+
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe("VALIDATION_FAILED");
+      expect(res.body.message).toBe("Request validation failed");
+      expectDetails(res.body.details);
+    },
+  );
+
   it("does not echo the password in a validation error", async () => {
     const secret = newPassword();
 
