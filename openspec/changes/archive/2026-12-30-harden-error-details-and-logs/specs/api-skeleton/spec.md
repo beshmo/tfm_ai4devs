@@ -30,7 +30,7 @@ La lista `details` de un error de validación SHALL tener como máximo 20 entrad
 
 ### Requirement: Error logs carry no record contents
 
-Ante un fallo inesperado de la base de datos, el registro del servidor SHALL identificar el tipo de error, su código y su SQLSTATE si los tiene y, cuando pueda distinguirse del mensaje, dónde ocurrió (si no, no se registra ninguna posición), y SHALL NOT incluir el mensaje original, que puede contener la fila rechazada o los valores enviados.
+Ante un fallo inesperado de la base de datos, el registro del servidor SHALL identificar el tipo de error, su código si lo tiene, su SQLSTATE si Prisma lo expone y, cuando pueda distinguirse del mensaje, dónde ocurrió (si no, no se registra ninguna posición), y SHALL NOT incluir el mensaje original, que puede contener la fila rechazada o los valores enviados.
 
 #### Scenario: Database failure while saving
 

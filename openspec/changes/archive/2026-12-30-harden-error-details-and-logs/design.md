@@ -77,3 +77,4 @@ Los tests de contrato usan errores imitados y no detectarían un cambio de forma
 - [Prisma cambia el formato del mensaje] → se pierde el SQLSTATE, pero no se filtra nada; el test de integración falla y avisa.
 - [Quien envía más de 20 errores no ve el resto ni sabe que faltan] → aceptado: al corregir los primeros aparecen los siguientes, y OpenAPI documenta el límite.
 - [`maxItems: 20` afecta al esquema `Error` completo, también a `DUPLICATE_TASK_IN_ENTRY`, aún sin implementar] → la historia que lo implemente debe respetar el límite.
+- [En listas de objetos (los `items` de una entrada del diario, hasta 50), los problemas de los primeros elementos pueden agotar las 20 entradas y ocultar los de los siguientes] → aceptado: quien implemente esas pantallas debe tratar `details` como parcial o validar antes de enviar.
