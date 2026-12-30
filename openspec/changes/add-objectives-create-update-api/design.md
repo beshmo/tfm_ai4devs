@@ -68,9 +68,13 @@ Alternativa: `@UseInterceptors` en cada controlador; se descarta porque olvidarl
 
 Orden real: `requireJsonContentType` → body parser → sesión → `SessionGuard` → `ClientDateInterceptor` → pipes → controlador. Nest ejecuta guards, interceptores y pipes en ese orden (comprobado). Por tanto:
 
-`415`/`413`/JSON mal formado → `401` → `CLIENT_DATE_INVALID` → `VALIDATION_FAILED` → `404`
+`415`/`413`/JSON mal formado/ruta mal codificada → `401` → `CLIENT_DATE_INVALID` → `VALIDATION_FAILED` → `404`
 
 El `401` precede a todo lo que valida la aplicación, pero **no** a los rechazos de transporte. La propietaria ya lo confirmó en `add-session-guard-expiry-isolation` ("Decisiones confirmadas"), porque no devuelven datos; este change no lo altera. Cambiarlo obligaría a montar la sesión antes del body parser y a comprobarla en un middleware.
+
+La codificación inválida de la ruta (`%ZZ`) la rechaza el router de Express al emparejar, antes del guard. Se acepta como un rechazo de transporte más.
+
+Ningún error repite la entrada: el filtro usa mensajes fijos para toda `HttpException` que no sea propia. El error de JSON cita un trozo del cuerpo y Nest lo convierte en un `BadRequestException` corriente, así que un middleware montado tras el body parser lo sustituye antes por `InvalidJsonBodyException`. El de la ruta solo se distingue por el texto fijo de Express (`Failed to decode param`), que fija un test.
 
 ### 5. Reglas del texto: forma en el contrato, normalización en el dominio
 

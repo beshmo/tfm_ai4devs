@@ -65,6 +65,18 @@ Los tests se escriben antes y se ven fallar. `make test` no necesita Docker; los
 
 - [x] 9.1 Ejecutar `make validate`, `make test` y `make test-integration-ci`, y `openspec validate add-objectives-create-update-api --strict`. Verificación: los cuatro terminan sin errores.
 
+## Correcciones tras la revisión
+
+- [x] 10.1 (A) Mensajes fijos para toda `HttpException` ajena, de modo que ningún error repita la entrada (JSON mal formado, ruta mal codificada, ruta desconocida); recogerlo en specs, diseño y `CLAUDE.md`. Verificación: los tests HTTP de objetivos y login pasan y el valor enviado no aparece en la respuesta.
+- [x] 10.2 (B) `CalendarDate.fromIso` rechaza lo que no sea una cadena. Verificación: `calendar-date.spec.ts` en verde.
+- [x] 10.3 (C) ESLint rechaza en `kernel` también `import()` dinámico y como tipo. Verificación: `layer-boundaries.spec.ts` y `make lint` en verde.
+- [x] 10.4 (D) Precisar en `specs/api-skeleton/spec.md` cuándo se registra la posición de un error. Verificación: el texto coincide con `errors.e2e-spec.ts`.
+- [x] 10.5 (E) El controlador de prueba de `client-date.e2e-spec.ts` recibe `@ClientDate()` y se comprueba su valor por HTTP. Verificación: el test pasa.
+- [x] 10.6 (F) Tests HTTP de archivado editable, textos en el límite y descripción y "Cómo se mide" de 2001. Verificación: `objectives.e2e-spec.ts` en verde.
+- [x] 10.7 (G) Test HTTP de JSON mal formado con sesión y sin `X-Client-Date`. Verificación: el test pasa.
+- [x] 10.8 (H) Mencionar `ClockModule` en `docs/arquitectura.md` §5.2. Verificación: `make format-check` pasa.
+- [x] 10.9 (I) Exceptuar las credenciales del login en "Strict input" de `openapi.yaml`. Verificación: coincide con `contracts/auth.ts` y `make format-check` pasa.
+
 ## Workflow follow-up
 
 - E5-1.3: contadores reales en la lista y en `PATCH`.

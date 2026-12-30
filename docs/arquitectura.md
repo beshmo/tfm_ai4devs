@@ -208,6 +208,7 @@ flowchart TB
 | `SummaryModule`              | `GetSummary`                                                                                                      | RF-4                            |
 | `ReportsModule`              | `GeneratePeriodReport`                                                                                            | RF-32…RF-39                     |
 | `PersistenceModule` (global) | `PrismaService`, `PrismaUnitOfWork`, repositorios                                                                 | —                               |
+| `ClockModule` (global)       | `CLOCK` (`SystemClock`)                                                                                           | RNF-4                           |
 
 ### 5.3 Componentes clave del dominio
 

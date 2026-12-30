@@ -138,6 +138,11 @@ El cuerpo SHALL ser un objeto JSON sin propiedades desconocidas; el de edición 
 - **WHEN** se edita `/api/objectives/not-a-uuid` con un cuerpo válido
 - **THEN** la respuesta es `400` `VALIDATION_FAILED` con un detalle cuyo `path` es `id`
 
+#### Scenario: Badly encoded identifier
+
+- **WHEN** se edita `/api/objectives/abc%ZZ`
+- **THEN** se rechaza antes, como transporte (capacidad `client-date`): `400` `VALIDATION_FAILED` con un mensaje fijo y sin `details`
+
 ### Requirement: Objectives are isolated per user
 
 Crear y editar SHALL afectar solo a los objetivos de la usuaria de la sesión. Editar un objetivo de otra usuaria SHALL responder `404` con `code` `NOT_FOUND`, con el mismo cuerpo que un `id` inexistente, y SHALL NOT cambiarlo.
