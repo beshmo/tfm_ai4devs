@@ -13,7 +13,7 @@ Rules for the stories that fill the tabs (`apps/web`):
 - Do not use `refetchInterval`: polling would renew the 30-minute idle expiry.
 - Show a query through `QueryView` (`shared/states`), which chooses between loading, load error, empty and data: the empty state only appears after a successful answer without items.
 - Publish action messages with `useToast()` (`shared/feedback`) in the `onSuccess`/`onError` options of `useMutation`, not in the ones passed to `mutate()`, which do not run once the component has unmounted.
-- The text of a failed save comes from `saveFailedMessage(reason?)` (`shared/messages.ts`); never show the `message` of the API.
+- The text of a failed save comes from `saveFailedMessage(reason?)` (`shared/messages.ts`); never show the `message` of the API. For `CLIENT_DATE_INVALID`, pass `messages.invalidClientDate` as the reason.
 - Use `localToday()` (`shared/local-date.ts`) for "today", never `toISOString()`. The HTTP client already adds `X-Client-Date` to writes outside `/auth`.
 - Tests build their query client with `createQueryClient()` (`app/query-client.ts`); tests under `shared/` cannot import `app/` and set `retry: false` themselves.
 - `shared/` imports only packages and its own files, never `app/`, `features/` or `api/`.
