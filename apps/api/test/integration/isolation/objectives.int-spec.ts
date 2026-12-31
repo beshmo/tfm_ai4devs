@@ -3,12 +3,11 @@ import { PrismaClient } from "@prisma/client";
 import {
   createIsolationContext,
   expectNotFound,
+  expectUnchanged,
   type IsolationContext,
   type UserClient,
 } from "../support/isolation";
 
-// There is no reading of objectives yet, so `expectUnchanged` cannot be used: the
-// whole row is read with Prisma instead. E5-1.3 adds it over `GET /api/objectives`.
 describe("isolation between demo and demo2: objectives", () => {
   let ctx: IsolationContext;
   const prisma = new PrismaClient({
@@ -28,6 +27,23 @@ describe("isolation between demo and demo2: objectives", () => {
     prisma.objective.findUniqueOrThrow({ where: { id } });
   const total = () => prisma.objective.count();
   const ownObjective = async (userId: string) => (await rowsOf(userId))[0].id;
+  const list = (user: UserClient, path = "/api/objectives") => user.get(path);
+  const listedIds = (body: { items: { id: string }[] }) =>
+    body.items.map((item) => item.id).sort();
+  /** T-001, T-002 and T-003 of criterion 5, with numbers the seed leaves free. */
+  const addExampleTasks = (userId: string, objectiveId: string) =>
+    prisma.task.createMany({
+      data: [
+        {
+          number: 101,
+          status: "COMPLETED" as const,
+          completedOn: new Date("2026-01-01"),
+          isAchievement: true,
+        },
+        { number: 102, status: "IN_PROGRESS" as const, isAchievement: true },
+        { number: 103, status: "PAUSED" as const, isAchievement: false },
+      ].map((task) => ({ ...task, userId, objectiveId, title: "Task" })),
+    });
 
   beforeEach(async () => {
     ctx = await createIsolationContext();
@@ -51,6 +67,11 @@ describe("isolation between demo and demo2: objectives", () => {
 
       const foreign = await edit(ctx.as[actor], id).send(changes);
       const missing = await edit(ctx.as[actor], randomUUID()).send(changes);
+      await expectUnchanged(
+        () => list(ctx.as[owner]),
+        () => edit(ctx.as[actor], id).send(changes),
+        { expectForeignNotFound: true },
+      );
 
       expectNotFound(foreign);
       expect({ status: missing.status, body: missing.body }).toEqual({
@@ -60,6 +81,68 @@ describe("isolation between demo and demo2: objectives", () => {
       expect(await row(id)).toStrictEqual(before);
     },
   );
+
+  it.each([
+    ["demo", "demo2"],
+    ["demo2", "demo"],
+  ] as const)(
+    "lists to %s only its own objectives, even naming %s",
+    async (user, another) => {
+      const otherId = ctx.ids[another].id;
+      const own = (await rowsOf(ctx.ids[user].id)).map((o) => o.id);
+
+      const responses = [
+        await list(ctx.as[user]),
+        await list(ctx.as[user], `/api/objectives?userId=${otherId}`),
+        await list(ctx.as[user])
+          .set("X-User-Id", otherId)
+          .set("X-Username", another),
+      ];
+
+      for (const res of responses) {
+        expect(res.status).toBe(200);
+        expect(listedIds(res.body)).toEqual(own);
+      }
+    },
+  );
+
+  it("changes only the owner's list when tasks are added to an objective", async () => {
+    const id = await ownObjective(ctx.ids.demo2.id);
+    const demoBefore = await list(ctx.as.demo);
+    const demo2Before = await list(ctx.as.demo2);
+
+    await addExampleTasks(ctx.ids.demo2.id, id);
+
+    const demoAfter = await list(ctx.as.demo);
+    const demo2After = await list(ctx.as.demo2);
+    expect([demoAfter.status, demo2After.status]).toEqual([200, 200]);
+    expect(demoAfter.body).toEqual(demoBefore.body);
+    const countsOf = (res: typeof demo2After) =>
+      res.body.items.find((o: { id: string }) => o.id === id).counts;
+    const before = countsOf(demo2Before);
+    expect(countsOf(demo2After)).toEqual({
+      tasks: before.tasks + 3,
+      completed: before.completed + 1,
+      achievements: before.achievements + 2,
+    });
+  });
+
+  it("gives the counters of criterion 5 in the list and in the edition", async () => {
+    const created = await create(ctx.as.demo).send({ title: "Counted" });
+    const { id } = created.body as { id: string };
+    await addExampleTasks(ctx.ids.demo.id, id);
+    const counts = { tasks: 3, completed: 1, achievements: 2 };
+
+    const listed = await list(ctx.as.demo);
+    const edited = await edit(ctx.as.demo, id).send({ title: "Renamed" });
+
+    expect(listed.status).toBe(200);
+    expect(
+      listed.body.items.find((o: { id: string }) => o.id === id).counts,
+    ).toEqual(counts);
+    expect(edited.status).toBe(200);
+    expect(edited.body.counts).toEqual(counts);
+  });
 
   it("creates for the session user whatever the query and headers say", async () => {
     const foreignId = ctx.ids.demo2.id;

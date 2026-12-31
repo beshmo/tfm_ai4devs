@@ -1,4 +1,4 @@
-import { Body, Controller, Param, Patch, Post, Res } from "@nestjs/common";
+import { Body, Controller, Get, Param, Patch, Post, Res } from "@nestjs/common";
 import {
   CreateObjectiveRequestSchema,
   ObjectiveIdParamSchema,
@@ -6,21 +6,29 @@ import {
   type CreateObjectiveRequest,
   type Objective,
   type ObjectiveIdParam,
+  type ObjectiveList,
   type UpdateObjectiveRequest,
 } from "@diario/shared/contracts";
 import type { Response } from "express";
 import { CreateObjective } from "../../application/objectives/create-objective";
+import { ListObjectives } from "../../application/objectives/list-objectives";
 import { UpdateObjective } from "../../application/objectives/update-objective";
 import { CurrentUserId } from "../session/current-user-id.decorator";
 import { ZodValidationPipe } from "../validation/zod-validation.pipe";
 
-// Both are writes: `X-Client-Date` is required, although no rule here uses "today".
+// The writes require `X-Client-Date`, although no rule here uses "today".
 @Controller("objectives")
 export class ObjectivesController {
   constructor(
+    private readonly listObjectives: ListObjectives,
     private readonly createObjective: CreateObjective,
     private readonly updateObjective: UpdateObjective,
   ) {}
+
+  @Get()
+  async list(@CurrentUserId() userId: string): Promise<ObjectiveList> {
+    return { items: await this.listObjectives.execute({ userId }) };
+  }
 
   @Post()
   async create(

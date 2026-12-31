@@ -1,6 +1,7 @@
 import {
   CreateObjectiveRequestSchema,
   ObjectiveIdParamSchema,
+  ObjectiveListSchema,
   ObjectiveSchema,
   UpdateObjectiveRequestSchema,
 } from "@diario/shared/contracts";
@@ -163,5 +164,32 @@ describe("ObjectiveSchema", () => {
     ],
   ])("rejects %s", (_case, value) => {
     expect(ObjectiveSchema.safeParse(value).success).toBe(false);
+  });
+});
+
+describe("ObjectiveListSchema", () => {
+  const objective = {
+    id: "3f2b1c9a-5d4e-4f6a-8b7c-1a2b3c4d5e6f",
+    title: "Title",
+    description: null,
+    measurement: null,
+    archived: true,
+    counts: { tasks: 3, completed: 1, achievements: 2 },
+  };
+
+  it.each([[[]], [[objective, objective]]])("accepts the items %j", (items) => {
+    expect(ObjectiveListSchema.safeParse({ items }).success).toBe(true);
+  });
+
+  it.each([
+    ["without items", {}],
+    ["with an invalid item", { items: [{ ...objective, counts: undefined }] }],
+    [
+      "with an item with an extra property",
+      { items: [{ ...objective, x: 0 }] },
+    ],
+    ["with an extra property", { items: [], total: 0 }],
+  ])("rejects a list %s", (_case, value) => {
+    expect(ObjectiveListSchema.safeParse(value).success).toBe(false);
   });
 });
