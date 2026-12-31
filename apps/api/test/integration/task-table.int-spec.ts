@@ -220,6 +220,27 @@ describe("task table", () => {
     expect(await countRows(db, "task")).toBe(1);
   });
 
+  it("rejects changing the owner of an objective with tasks", async () => {
+    const objectiveId = await insertObjective(db, userId);
+    // No skills, no entries and a free number for the other user: only the
+    // objective foreign key can stop the task from following the objective.
+    const id = await task({ objective_id: objectiveId });
+
+    await expectRejected(
+      db.query("UPDATE objective SET user_id = $2 WHERE id = $1", [
+        objectiveId,
+        otherUserId,
+      ]),
+      objectiveKey,
+    );
+    const { rows } = await db.query(
+      `SELECT o.user_id AS objective_owner, t.user_id AS task_owner
+       FROM task t JOIN objective o ON o.id = t.objective_id WHERE t.id = $1`,
+      [id],
+    );
+    expect(rows).toEqual([{ objective_owner: userId, task_owner: userId }]);
+  });
+
   it("rejects a missing user", async () => {
     await expectRejected(task({ user_id: null }), {
       code: "23502",

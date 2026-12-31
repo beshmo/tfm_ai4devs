@@ -106,7 +106,7 @@ CREATE UNIQUE INDEX "entry_item_entry_id_task_id_key" ON "entry_item"("entry_id"
 ALTER TABLE "task" ADD CONSTRAINT "task_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "app_user"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "task" ADD CONSTRAINT "task_objective_id_user_id_fkey" FOREIGN KEY ("objective_id", "user_id") REFERENCES "objective"("id", "user_id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "task" ADD CONSTRAINT "task_objective_id_user_id_fkey" FOREIGN KEY ("objective_id", "user_id") REFERENCES "objective"("id", "user_id") ON DELETE RESTRICT ON UPDATE NO ACTION;
 
 -- AddForeignKey
 ALTER TABLE "skill" ADD CONSTRAINT "skill_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "app_user"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

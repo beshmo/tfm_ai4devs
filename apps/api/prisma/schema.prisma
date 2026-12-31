@@ -62,7 +62,7 @@ model Task {
   updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user      AppUser     @relation(fields: [userId], references: [id], onDelete: Restrict)
-  objective Objective?  @relation(fields: [objectiveId, userId], references: [id, userId], onDelete: Restrict)
+  objective Objective?  @relation(fields: [objectiveId, userId], references: [id, userId], onDelete: Restrict, onUpdate: NoAction)
   items     EntryItem[]
   skills    TaskSkill[]
 
