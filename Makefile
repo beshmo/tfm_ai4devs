@@ -11,6 +11,8 @@ WEB           := @diario/web
 SHARED        := @diario/shared
 COMPOSE_FILE  := deploy/compose/docker-compose.yml
 COMPOSE       := docker compose --env-file .env -f $(COMPOSE_FILE)
+# Adds the root .env, if any, to a command's environment (already set variables win).
+WITH_ROOT_ENV := node apps/api/scripts/with-root-env.mjs
 REGISTRY      ?= ghcr.io
 IMAGE_NAME    ?= diario-api
 GIT_SHA       := $(shell git rev-parse HEAD 2>/dev/null || echo dev)
@@ -102,14 +104,14 @@ db-down: ## Stop local PostgreSQL (keeps the data volume)
 db-generate: ## Regenerate the Prisma client
 	$(PNPM) --filter $(API) db:generate
 
-db-migrate: ## Apply pending migrations
-	$(PNPM) --filter $(API) db:migrate:deploy
+db-migrate: ## Apply pending migrations (reads .env)
+	$(WITH_ROOT_ENV) $(PNPM) --filter $(API) db:migrate:deploy
 
-db-migrate-dev: ## Create/apply a development migration
-	$(PNPM) --filter $(API) db:migrate:dev
+db-migrate-dev: ## Create/apply a development migration (reads .env)
+	$(WITH_ROOT_ENV) $(PNPM) --filter $(API) db:migrate:dev
 
-db-seed: ## Seed demo users (needs SEED_USER1_PASSWORD and SEED_USER2_PASSWORD in the environment)
-	$(PNPM) --filter $(API) db:seed
+db-seed: ## Seed demo users (needs SEED_USER1_PASSWORD and SEED_USER2_PASSWORD; reads .env)
+	$(WITH_ROOT_ENV) $(PNPM) --filter $(API) db:seed
 
 ## --- Container images ----------------------------------------------------
 

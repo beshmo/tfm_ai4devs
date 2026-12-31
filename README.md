@@ -246,7 +246,7 @@ Las imágenes se construyen siempre con el **contexto en la raíz del monorepo**
 
 #### Entorno local y revisor externo (`docker compose`)
 
-`docker compose up` levanta `postgres`, un servicio de arranque `migrate-seed` (ejecuta `prisma migrate deploy` y el _seed_ idempotente) y, cuando este termina bien y `postgres` está sano, `api` y `web`. Solo `web` publica un puerto en el _host_ (`http://localhost:8080`); la base de datos no es accesible desde fuera. La configuración sale de un `.env` creado a partir de `.env.example`, que solo contiene las claves y ninguna contraseña. Las contraseñas de las dos cuentas de prueba (`demo` y `demo2`) se pasan por las variables `SEED_USER1_PASSWORD` y `SEED_USER2_PASSWORD` y nunca se guardan en el repositorio. En local, `make db-seed` ejecuta el mismo _seed_ (idempotente) con esas variables definidas en el entorno.
+`docker compose up` levanta `postgres`, un servicio de arranque `migrate-seed` (ejecuta `prisma migrate deploy` y el _seed_ idempotente) y, cuando este termina bien y `postgres` está sano, `api` y `web`. Solo `web` publica un puerto en el _host_ (`http://localhost:8080`); la base de datos no es accesible desde fuera. La configuración sale de un `.env` creado a partir de `.env.example`, que solo contiene las claves y ninguna contraseña. Las contraseñas de las dos cuentas de prueba (`demo` y `demo2`) se pasan por las variables `SEED_USER1_PASSWORD` y `SEED_USER2_PASSWORD` y nunca se guardan en el repositorio. En local, `make db-seed` ejecuta el mismo _seed_ (idempotente) y toma esas variables del `.env`; no hace falta exportarlas (ver [Tareas con `make`](#tareas-con-make)).
 
 #### Integración continua
 
@@ -277,6 +277,8 @@ El [`Makefile`](Makefile) de la raíz agrupa las tareas habituales para que en l
 | `make ci`                  | Pipeline completo: `install`, `validate`, `build`, `test`, `test-integration-ci` e `image-check`.                                             |
 
 `make test-integration` usa el PostgreSQL de desarrollo (el del `.env`) y lo deja en marcha. `make test-integration-ci` arranca en cada ejecución un contenedor propio, con la versión de PostgreSQL de `deploy/compose/docker-compose.yml`, contraseña aleatoria, un puerto libre solo en `127.0.0.1` y los datos en memoria, y lo borra al terminar, sin tocar la base de desarrollo. Por eso `make ci` necesita Docker, pero no `.env`.
+
+`make db-migrate`, `make db-migrate-dev` y `make db-seed` leen el `.env` de la raíz si existe; una variable ya definida en el entorno gana sobre la del fichero. Lo lee Node, sin evaluarlo como _shell_: si un valor contiene `$` o `#`, escríbelo entre comillas simples para que `docker compose` lo interprete igual.
 
 `make ci` no publica imágenes: la publicación en GHCR solo ocurre desde GitHub Actions en `main`.
 
