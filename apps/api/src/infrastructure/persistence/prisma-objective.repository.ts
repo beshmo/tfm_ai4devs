@@ -15,8 +15,36 @@ interface ObjectiveRow {
   archivedAt: Date | null;
 }
 
+const noCounts = (): ObjectiveCounts => ({
+  tasks: 0,
+  completed: 0,
+  achievements: 0,
+});
+
+const toDomain = (
+  row: ObjectiveRow,
+  counts: ObjectiveCounts = noCounts(),
+): ObjectiveWithCounts => ({
+  id: row.id,
+  title: row.title,
+  description: row.description,
+  measurement: row.measurement,
+  archived: row.archivedAt !== null,
+  counts,
+});
+
 export class PrismaObjectiveRepository implements ObjectiveRepository {
   constructor(private readonly prisma: PrismaService) {}
+
+  async list(userId: string): Promise<ObjectiveWithCounts[]> {
+    const rows = await this.prisma.objective.findMany({
+      where: { userId },
+      // The id has no meaning: it only makes ties stable.
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    const counts = await this.countsByObjective(userId, { not: null });
+    return rows.map((row) => toDomain(row, counts.get(row.id)));
+  }
 
   async create(
     userId: string,
@@ -30,7 +58,9 @@ export class PrismaObjectiveRepository implements ObjectiveRepository {
         measurement: data.measurement,
       },
     });
-    return this.toDomain(userId, row);
+    // A new objective has no tasks, and a failing query here would answer 500
+    // after saving, so a retry would duplicate it.
+    return toDomain(row);
   }
 
   async update(
@@ -48,36 +78,33 @@ export class PrismaObjectiveRepository implements ObjectiveRepository {
         measurement: changes.measurement,
       },
     });
-    return row ? this.toDomain(userId, row) : null;
-  }
-
-  private async toDomain(
-    userId: string,
-    row: ObjectiveRow,
-  ): Promise<ObjectiveWithCounts> {
-    return {
-      id: row.id,
-      title: row.title,
-      description: row.description,
-      measurement: row.measurement,
-      archived: row.archivedAt !== null,
-      counts: await this.countsFor(userId, row.id),
-    };
+    if (!row) return null;
+    const counts = await this.countsByObjective(userId, row.id);
+    return toDomain(row, counts.get(row.id));
   }
 
   /**
-   * The only source of the counters, still hard-coded to zero. The `task` table
-   * exists and the seed already links tasks, so zeros can be wrong until E5-1.3
-   * (accepted gap). E5-1.3 MUST replace this with the real calculation over all
-   * the tasks linked to the objective, filtered by user, both for the list and for
-   * the answer of `PATCH`.
+   * The counters over all the user's linked tasks, with no period filter (RF-29),
+   * in a single query. An objective without tasks has no entry.
    */
-  private async countsFor(
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  private async countsByObjective(
     userId: string,
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    objectiveId: string,
-  ): Promise<ObjectiveCounts> {
-    return { tasks: 0, completed: 0, achievements: 0 };
+    objectiveId: string | { not: null },
+  ): Promise<Map<string | null, ObjectiveCounts>> {
+    const groups = await this.prisma.task.groupBy({
+      by: ["objectiveId", "status", "isAchievement"],
+      where: { userId, objectiveId },
+      _count: { _all: true },
+    });
+    const counts = new Map<string | null, ObjectiveCounts>();
+    for (const group of groups) {
+      const sum = counts.get(group.objectiveId) ?? noCounts();
+      const size = group._count._all;
+      sum.tasks += size;
+      if (group.status === "COMPLETED") sum.completed += size;
+      if (group.isAchievement) sum.achievements += size;
+      counts.set(group.objectiveId, sum);
+    }
+    return counts;
   }
 }

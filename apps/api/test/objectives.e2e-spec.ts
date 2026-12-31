@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { INestApplication } from "@nestjs/common";
-import { ObjectiveSchema } from "@diario/shared/contracts";
+import { ObjectiveListSchema, ObjectiveSchema } from "@diario/shared/contracts";
 import * as argon2 from "argon2";
 import request from "supertest";
 import type { User } from "../src/domain/user/user";
@@ -279,6 +279,79 @@ describe("objective endpoints", () => {
         body: foreign.body,
       });
       expect(repository.rows).toEqual(before);
+    });
+  });
+
+  describe("GET /api/objectives", () => {
+    // A read: the request carries no `X-Client-Date`.
+    const list = (path = "/api/objectives") =>
+      request(server()).get(path).set("Cookie", cookie);
+    const idsOf = (res: request.Response) =>
+      (res.body.items as { id: string }[]).map((item) => item.id);
+
+    it("lists active and archived objectives, the oldest first", async () => {
+      const ids = [await stored(), await stored(), await stored()];
+      repository.rows[1].archived = true;
+
+      const res = await list();
+
+      expect(res.status).toBe(200);
+      expect(ObjectiveListSchema.safeParse(res.body).success).toBe(true);
+      expect(idsOf(res)).toEqual(ids);
+      expect(
+        (res.body.items as { archived: boolean }[]).map((i) => i.archived),
+      ).toEqual([false, true, false]);
+    });
+
+    it("answers an empty list to a user without objectives", async () => {
+      const res = await list();
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ items: [] });
+    });
+
+    it("counts the linked tasks of each objective", async () => {
+      const objectiveId = await stored();
+      const task = { userId: "id-demo", objectiveId };
+      repository.tasks.push(
+        // T-001, T-002 and T-003.
+        { ...task, status: "COMPLETED", isAchievement: true },
+        { ...task, status: "IN_PROGRESS", isAchievement: true },
+        { ...task, status: "PAUSED", isAchievement: false },
+      );
+
+      const res = await list();
+
+      expect(res.body.items).toMatchObject([
+        {
+          id: objectiveId,
+          counts: { tasks: 3, completed: 1, achievements: 2 },
+        },
+      ]);
+    });
+
+    it("ignores another user named in the query or a header", async () => {
+      const own = await stored();
+      await stored("id-demo2");
+
+      const res = await list("/api/objectives?userId=id-demo2")
+        .set("X-User-Id", "id-demo2")
+        .set("X-Username", "demo2");
+
+      expect(res.status).toBe(200);
+      expect(idsOf(res)).toEqual([own]);
+    });
+
+    it("answers 401 without a session and no objective data", async () => {
+      await stored();
+
+      const res = await request(server()).get("/api/objectives");
+
+      expect(res.status).toBe(401);
+      expect(res.body).toEqual({
+        code: "UNAUTHENTICATED",
+        message: expect.any(String),
+      });
     });
   });
 

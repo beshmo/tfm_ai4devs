@@ -55,3 +55,8 @@ export const ObjectiveSchema = z.strictObject({
   }),
 });
 export type Objective = z.infer<typeof ObjectiveSchema>;
+
+export const ObjectiveListSchema = z.strictObject({
+  items: z.array(ObjectiveSchema),
+});
+export type ObjectiveList = z.infer<typeof ObjectiveListSchema>;
