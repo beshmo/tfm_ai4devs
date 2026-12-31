@@ -1,6 +1,6 @@
 # Tasks
 
-Criterios heredados de [E4-1](../../../docs/backlog/E4-seguimiento-de-tareas/us-lista-de-tareas.md), en su parte de datos (E4-1.2 los comprueba en la API):
+Criterios heredados de [E4-1](../../../../docs/backlog/E4-seguimiento-de-tareas/us-lista-de-tareas.md), en su parte de datos (E4-1.2 los comprueba en la API):
 
 - **Criterio 2** (última actividad) → 1.4 (fecha y elementos) y 2.1 (tareas con dos menciones).
 - **Criterio 6** (número de entradas) → 1.4 (una tarea, una vez por entrada) y 2.1.
