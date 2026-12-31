@@ -95,6 +95,18 @@ describe("ToastHost", () => {
       expect(status()).toBeEmptyDOMElement();
     });
 
+    it("restarts the duration when the same text is repeated", () => {
+      renderHost();
+      success("Saved");
+      elapse(4000);
+      success("Saved");
+
+      elapse(4999);
+      expect(status()).toHaveTextContent("Saved");
+      elapse(1);
+      expect(status()).toBeEmptyDOMElement();
+    });
+
     it("does not let the timer of a success remove the error that replaced it", () => {
       renderHost();
       success("Saved");
@@ -134,15 +146,18 @@ describe("ToastHost", () => {
       expect(status()).toBeEmptyDOMElement();
     });
 
-    it("inserts a repeated text as a new node", () => {
+    it.each([
+      ["success", success],
+      ["error", failure],
+    ])("inserts a repeated %s text as a new node", (_kind, show) => {
       renderHost();
-      success("Saved");
-      const first = screen.getByText("Saved");
+      show("Done");
+      const first = screen.getByText("Done");
 
-      success("Saved");
+      show("Done");
 
       expect(first).not.toBeInTheDocument();
-      expect(screen.getByText("Saved")).toBeInTheDocument();
+      expect(screen.getByText("Done")).toBeInTheDocument();
     });
   });
 
