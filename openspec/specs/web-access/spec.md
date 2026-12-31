@@ -27,7 +27,7 @@ Al abrir la aplicación, la interfaz SHALL consultar la sesión actual antes de 
 
 ### Requirement: Startup failure is not a missing session
 
-Si la comprobación inicial falla por red, por un error del servidor o por una respuesta que no se entiende, la interfaz SHALL mostrar un error de conexión con una acción para reintentar, y SHALL NOT mostrar la pantalla de acceso ni las pestañas.
+Si la comprobación inicial falla por red, por un error del servidor o por una respuesta que no se entiende, la interfaz SHALL mostrar un error de conexión con una acción para reintentar, y SHALL NOT mostrar la pantalla de acceso ni las pestañas. Al reintentar, el foco del teclado SHALL NOT perderse.
 
 #### Scenario: Server error
 
@@ -44,6 +44,12 @@ Si la comprobación inicial falla por red, por un error del servidor o por una r
 - **GIVEN** se muestra el error de conexión
 - **WHEN** la usuaria pulsa "Reintentar" y la API ya responde
 - **THEN** se muestra el marco o la pantalla de acceso, según haya sesión o no
+
+#### Scenario: Focus after a retry
+
+- **GIVEN** se muestra el error de conexión
+- **WHEN** la usuaria pulsa "Reintentar" con el teclado
+- **THEN** el foco pasa al contenido principal mientras se comprueba y, al terminar, está en el contenido principal del marco o en el campo de usuario del acceso
 
 ### Requirement: Login leads to the diary
 
