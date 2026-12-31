@@ -3,6 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { BrowserRouter } from "react-router";
 import { AppShell } from "./AppShell";
 
+// The frame is tested without what the tabs ask to the API.
+vi.mock("../../features/objectives/ObjectivesPage", () => ({
+  ObjectivesPage: () => <h2>Objetivos</h2>,
+}));
+
 const TABS = [
   ["Diario", "/diary"],
   ["Tareas", "/tasks"],
