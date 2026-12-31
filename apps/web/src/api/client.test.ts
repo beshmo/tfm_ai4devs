@@ -223,4 +223,101 @@ describe("api client", () => {
       expect(listener).not.toHaveBeenCalled();
     });
   });
+
+  describe("local date on writes", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    });
+
+    function at(timeZone: string, instant: string): void {
+      vi.stubEnv("TZ", timeZone);
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(instant) });
+    }
+
+    function recording() {
+      const fetchMock = vi.fn<typeof fetch>(
+        async () => new Response(null, { status: 204 }),
+      );
+      const client = createApiClient({
+        queryClient: new QueryClient(),
+        fetch: fetchMock,
+      });
+      const sentDates = () =>
+        fetchMock.mock.calls.map(([, init]) =>
+          new Headers(init?.headers).get("X-Client-Date"),
+        );
+      return { client, sentDates };
+    }
+
+    it.each([
+      ["ahead of", "Pacific/Auckland", "2026-11-23T12:00:00Z", "2026-11-24"],
+      ["behind", "America/Los_Angeles", "2026-11-23T03:00:00Z", "2026-11-22"],
+    ])(
+      "sends the local date in a zone %s UTC",
+      async (_side, timeZone, instant, expected) => {
+        at(timeZone, instant);
+        const { client, sentDates } = recording();
+
+        await client.request("/tasks", { method: "POST", body: {} });
+
+        expect(sentDates()).toEqual([expected]);
+      },
+    );
+
+    it.each(["POST", "PUT", "PATCH", "DELETE", "post"])(
+      "sends it on %s, also without a body",
+      async (method) => {
+        at("Europe/Madrid", "2026-11-23T12:00:00Z");
+        const { client, sentDates } = recording();
+
+        await client.request("/tasks/1", { method });
+
+        expect(sentDates()).toEqual(["2026-11-23"]);
+      },
+    );
+
+    it.each([undefined, "GET", "get", "HEAD", "OPTIONS"])(
+      "does not send it on a read (%s)",
+      async (method) => {
+        const { client, sentDates } = recording();
+
+        await client.request("/tasks", { method });
+
+        expect(sentDates()).toEqual([null]);
+      },
+    );
+
+    it.each(["/auth/login", "/auth/logout"])(
+      "does not send it to %s",
+      async (path) => {
+        const { client, sentDates } = recording();
+
+        await client.request(path, { method: "POST" });
+
+        expect(sentDates()).toEqual([null]);
+      },
+    );
+
+    it("sends it to a path that only starts like auth", async () => {
+      at("Europe/Madrid", "2026-11-23T12:00:00Z");
+      const { client, sentDates } = recording();
+
+      await client.request("/authors", { method: "POST" });
+
+      expect(sentDates()).toEqual(["2026-11-23"]);
+    });
+
+    it("reads the date on each request, also past midnight", async () => {
+      // Local midnight of 31 December in Auckland is 11:00 UTC.
+      at("Pacific/Auckland", "2026-12-31T10:59:00Z");
+      const { client, sentDates } = recording();
+      await client.request("/tasks", { method: "POST" });
+
+      vi.setSystemTime(new Date("2026-12-31T11:01:00Z"));
+      await client.request("/tasks", { method: "POST" });
+
+      expect(sentDates()).toEqual(["2026-12-31", "2027-01-01"]);
+    });
+  });
 });
