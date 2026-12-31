@@ -7,6 +7,14 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum TaskStatus {
+  IN_PROGRESS
+  PAUSED
+  COMPLETED
+
+  @@map("task_status")
+}
+
 model AppUser {
   id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   username     String   @unique @db.VarChar(60)
@@ -14,6 +22,9 @@ model AppUser {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   objectives Objective[]
+  tasks      Task[]
+  skills     Skill[]
+  entries    Entry[]
 
   @@map("app_user")
 }
@@ -28,11 +39,104 @@ model Objective {
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user AppUser @relation(fields: [userId], references: [id], onDelete: Restrict)
+  user  AppUser @relation(fields: [userId], references: [id], onDelete: Restrict)
+  tasks Task[]
 
   @@unique([id, userId])
   @@index([userId])
   @@map("objective")
+}
+
+model Task {
+  id            String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String     @map("user_id") @db.Uuid
+  number        Int
+  title         String     @db.VarChar(200)
+  status        TaskStatus @default(IN_PROGRESS)
+  completedOn   DateTime?  @map("completed_on") @db.Date
+  objectiveId   String?    @map("objective_id") @db.Uuid
+  outcome       String?    @db.VarChar(4000)
+  evidence      String?    @db.VarChar(4000)
+  isAchievement Boolean    @default(false) @map("is_achievement")
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user      AppUser     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  objective Objective?  @relation(fields: [objectiveId, userId], references: [id, userId], onDelete: Restrict, onUpdate: NoAction)
+  items     EntryItem[]
+  skills    TaskSkill[]
+
+  @@unique([userId, number])
+  @@unique([id, userId])
+  @@index([userId, completedOn])
+  @@index([objectiveId])
+  @@map("task")
+}
+
+model Skill {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  name      String   @db.VarChar(60)
+  nameKey   String   @map("name_key") @db.VarChar(60)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user  AppUser     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  tasks TaskSkill[]
+
+  @@unique([userId, nameKey])
+  @@unique([id, userId])
+  @@map("skill")
+}
+
+model TaskSkill {
+  taskId   String @map("task_id") @db.Uuid
+  skillId  String @map("skill_id") @db.Uuid
+  userId   String @map("user_id") @db.Uuid
+  position Int
+
+  task  Task  @relation(fields: [taskId, userId], references: [id, userId], onDelete: Cascade)
+  skill Skill @relation(fields: [skillId, userId], references: [id, userId], onDelete: Restrict)
+
+  @@id([taskId, skillId])
+  @@index([skillId])
+  @@map("task_skill")
+}
+
+model Entry {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  entryDate DateTime @map("entry_date") @db.Date
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user  AppUser     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  items EntryItem[]
+
+  @@unique([userId, entryDate])
+  @@unique([id, userId])
+  @@map("entry")
+}
+
+model EntryItem {
+  id                 String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  entryId            String     @map("entry_id") @db.Uuid
+  taskId             String     @map("task_id") @db.Uuid
+  userId             String     @map("user_id") @db.Uuid
+  position           Int
+  note               String     @default("")
+  status             TaskStatus
+  changedObjective   Boolean    @default(false) @map("changed_objective")
+  changedSkills      Boolean    @default(false) @map("changed_skills")
+  changedOutcome     Boolean    @default(false) @map("changed_outcome")
+  changedEvidence    Boolean    @default(false) @map("changed_evidence")
+  changedAchievement Boolean    @default(false) @map("changed_achievement")
+
+  entry Entry @relation(fields: [entryId, userId], references: [id, userId], onDelete: Cascade)
+  task  Task  @relation(fields: [taskId, userId], references: [id, userId], onDelete: Restrict)
+
+  @@unique([entryId, taskId])
+  @@index([taskId])
+  @@map("entry_item")
 }
 
 model Session {

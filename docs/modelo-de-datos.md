@@ -206,7 +206,7 @@ Es un `enum` de PostgreSQL generado por Prisma. Los mismos valores están en `Ta
 - **El código `T-003` no se guarda**: lo forma `TaskCode` a partir de `number` (prefijo `T-` y al menos tres cifras, sin límite superior). Al resolver `/tasks/{code}`, el dominio solo acepta la forma canónica (`T-003`, no `T-3` ni `T-0003`) y busca por `(user_id, number)`.
 - **El `CHECK` de RF-24** es la red de seguridad de la invariante que ya comprueba la entidad `Task`: si un camino olvidara borrar `completed_on` al salir de `Completada`, la transacción entera se deshace.
 - **Cadenas vacías.** El dominio guarda `outcome` y `evidence` recortados y convierte la cadena vacía en `NULL`, para que "falta el resultado" tenga un único valor y la comparación de "dato cambiado" (RF-12) no distinga `''` de `NULL`.
-- **Inquilino del objetivo.** El caso de uso busca el objetivo por `(id, user_id)` y responde `404` si no existe o es de otra usuaria (D-8); lo prueba un test de contrato con las dos usuarias del _seed_. La foránea compuesta (decisión DM-5, [ADR-0004](./adr/0004-foranea-compuesta-objetivo.md)) es la red de seguridad. Con `objective_id` a `NULL`, PostgreSQL no comprueba la foránea (`MATCH SIMPLE`), así que una tarea sin objetivo es válida.
+- **Inquilino del objetivo.** El caso de uso busca el objetivo por `(id, user_id)` y responde `404` si no existe o es de otra usuaria (D-8); lo prueba un test de contrato con las dos usuarias del _seed_. La foránea compuesta (decisión DM-5, [ADR-0004](./adr/0004-foranea-compuesta-objetivo.md)) es la red de seguridad. Con `objective_id` a `NULL`, PostgreSQL no comprueba la foránea (`MATCH SIMPLE`), así que una tarea sin objetivo es válida. La foránea es `ON UPDATE NO ACTION` y no la `CASCADE` que Prisma pone por defecto: con la cascada, cambiar la dueña de un objetivo traspasaría en silencio sus tareas a la otra usuaria, así que la base rechaza el cambio.
 - **Borrado** (RF-25): `entry_item.task_id` es `ON DELETE RESTRICT`, así que una tarea mencionada por alguna entrada no se puede borrar ni por error; sus filas de `task_skill` sí se borran en cascada.
 
 ### 3.6 `skill`
@@ -370,7 +370,7 @@ model Task {
   updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user      AppUser     @relation(fields: [userId], references: [id], onDelete: Restrict)
-  objective Objective?  @relation(fields: [objectiveId, userId], references: [id, userId], onDelete: Restrict)
+  objective Objective?  @relation(fields: [objectiveId, userId], references: [id, userId], onDelete: Restrict, onUpdate: NoAction)
   items     EntryItem[]
   skills    TaskSkill[]
 
@@ -636,7 +636,8 @@ A la escala de RNF-3 (300 entradas, unos 1 000 elementos, 600 tareas, unas 100 c
 
 El _seed_ (`apps/api/prisma/seed.ts`) se ejecuta en cada despliegue y tiene que ser **idempotente** (ADR-0001): si se pierde el volumen en Kubernetes, vuelve a dejar la base igual.
 
-- Usa **UUID fijos** escritos en el propio _seed_ para todas las filas y `upsert` por esa clave; para las tareas, además, por `(user_id, number)`, y para las competencias, por `(user_id, name_key)`. Ejecutarlo dos veces no duplica nada.
+- Usa **UUID fijos** escritos en el propio _seed_ para todas las filas. Las tareas se buscan por su clave natural `(user_id, number)`, las competencias por `(user_id, name_key)` y las entradas por `(user_id, entry_date)`; el `id` fijo solo se usa al crear. Ejecutarlo dos veces no duplica nada.
+- El _seed_ solo crea las tareas y entradas que faltan y nunca modifica una fila existente. Los vínculos con competencias se crean solo junto con su tarea, y los elementos, solo junto con su entrada, en una misma transacción: lo que una usuaria haya quitado de ellas no vuelve, mientras que una tarea o una entrada borrada entera reaparece en la siguiente ejecución.
 - Los objetivos sembrados usan `upsert` por `id` con `update` vacío: el _seed_ solo crea los que faltan y nunca revierte lo que una usuaria haya editado. Uno borrado reaparece en la siguiente ejecución.
 - Deja `task_code_sequence.last_number` igual al mayor `number` sembrado de cada usuaria (`GREATEST(last_number, max(number))`, para no bajarlo nunca).
 - Crea las dos usuarias de prueba con contraseñas tomadas de variables de entorno (`SEED_USER1_PASSWORD`, `SEED_USER2_PASSWORD`), hasheadas con Argon2id; ningún secreto en el repositorio (RNF-7).

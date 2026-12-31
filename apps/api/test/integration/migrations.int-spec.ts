@@ -21,7 +21,16 @@ describe("migrations", () => {
         SELECT tablename FROM pg_tables WHERE schemaname = 'public'`;
       const names = rows.map((r) => r.tablename);
       expect(names).toEqual(
-        expect.arrayContaining(["app_user", "objective", "session"]),
+        expect.arrayContaining([
+          "app_user",
+          "objective",
+          "session",
+          "task",
+          "skill",
+          "task_skill",
+          "entry",
+          "entry_item",
+        ]),
       );
     } finally {
       await prisma.$disconnect();

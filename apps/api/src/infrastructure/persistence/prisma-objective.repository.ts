@@ -66,10 +66,11 @@ export class PrismaObjectiveRepository implements ObjectiveRepository {
   }
 
   /**
-   * The only source of the counters. Zeros are the real value while no task can be
-   * stored (there is no `task` table yet). E5-1.3 MUST replace this with the real
-   * calculation over all the tasks linked to the objective, filtered by user, both
-   * for the list and for the answer of `PATCH`.
+   * The only source of the counters, still hard-coded to zero. The `task` table
+   * exists and the seed already links tasks, so zeros can be wrong until E5-1.3
+   * (accepted gap). E5-1.3 MUST replace this with the real calculation over all
+   * the tasks linked to the objective, filtered by user, both for the list and for
+   * the answer of `PATCH`.
    */
   private async countsFor(
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
