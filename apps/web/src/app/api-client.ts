@@ -1,6 +1,6 @@
-import { QueryClient } from "@tanstack/react-query";
 import { createApiClient } from "../api";
+import { createQueryClient } from "./query-client";
 
 /** The single QueryClient and HTTP client of the application. */
-export const queryClient = new QueryClient();
+export const queryClient = createQueryClient();
 export const apiClient = createApiClient({ queryClient });
