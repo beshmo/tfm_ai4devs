@@ -10,10 +10,11 @@ Estado actual que condiciona el cambio:
 - `prisma/seed.ts` se ejecuta en cada despliegue (`migrate-seed`) dentro de la imagen `api`, que no lleva `src/`. De la firma de `runSeed` y de `SeedResult` dependen cinco ficheros de test y `isolation.ts`.
 - `resetDatabase()` enumera las tablas de `public` y las trunca con `CASCADE`: cubre las nuevas sin cambios.
 
-**Qué está comprobado.** Al redactar no había Docker disponible, así que no se ha ejecutado nada contra PostgreSQL.
+**Qué está comprobado.** La propuesta se redactó sin Docker; la implementación lo ha verificado contra `postgres:17-alpine`.
 
-- Comprobado sin base: el esquema de §4, sin `TaskCodeSequence`, es válido en la versión de Prisma del repositorio, y `prisma migrate diff` entre el esquema actual y ese genera solo sentencias sobre lo nuevo, con los nombres de restricción de la decisión 3.
-- Por confirmar con los tests: los códigos de error de la decisión 3 y los efectos descritos en "Efecto en los tests existentes". Salen de la documentación de PostgreSQL, del SQL generado y de la lectura del código. Si alguno difiere, se corrige este documento, no se relaja el test.
+- El esquema de §4, sin `TaskCodeSequence`, es válido en la versión de Prisma del repositorio, y la migración generada solo crea lo nuevo, con los nombres de restricción de la decisión 3.
+- Los códigos de error y nombres de restricción de la decisión 3 se han observado tal como figuran en la tabla.
+- Los tres tests del _seed_ de "Efecto en los tests existentes", en su versión anterior, fallan con el _seed_ nuevo: dos con `23503` (`task_objective_id_user_id_fkey`) y el de cambio de dueña con `23505` (número 1 de `demo2` ya usado).
 
 ## Goals / Non-Goals
 
