@@ -24,6 +24,7 @@ function meAnswers(resolver: () => Response | Promise<Response>) {
 }
 
 function renderGate({ strict = false } = {}) {
+  const appProps = vi.fn();
   const queryClient = new QueryClient();
   const apiClient = createApiClient({ queryClient });
   const gate = (
@@ -36,13 +37,16 @@ function renderGate({ strict = false } = {}) {
               {sessionExpired && <p>{EXPIRED}</p>}
             </>
           )}
-          renderApp={() => <p>{SHELL}</p>}
+          renderApp={(props) => {
+            appProps(props);
+            return <p>{SHELL}</p>;
+          }}
         />
       </ApiClientContext>
     </QueryClientProvider>
   );
   render(strict ? <StrictMode>{gate}</StrictMode> : gate);
-  return { apiClient };
+  return { apiClient, appProps };
 }
 
 describe("AuthGate", () => {
@@ -103,6 +107,55 @@ describe("AuthGate", () => {
       expect(screen.getAllByText(LOGIN)).toHaveLength(1);
       expect(screen.getAllByText(EXPIRED)).toHaveLength(1);
       expect(screen.queryByText(SHELL)).not.toBeInTheDocument();
+    });
+  });
+
+  it("does not ask to focus the content when the first check succeeds", async () => {
+    meAnswers(signedIn);
+
+    const { appProps } = renderGate();
+
+    await screen.findByText(SHELL);
+    expect(appProps).toHaveBeenLastCalledWith(
+      expect.objectContaining({ focusContent: false }),
+    );
+  });
+
+  describe("retrying the check with the keyboard", () => {
+    async function retryWithKeyboard() {
+      meAnswers(() => new HttpResponse(null, { status: 500 }));
+      const rendered = renderGate();
+      const retry = await screen.findByRole("button", { name: "Reintentar" });
+      let answer: ((response: Response) => void) | undefined;
+      meAnswers(() => new Promise<Response>((resolve) => (answer = resolve)));
+      retry.focus();
+      await userEvent.keyboard("{Enter}");
+      await vi.waitFor(() => expect(answer).toBeDefined());
+      return { ...rendered, answer: answer! };
+    }
+
+    it("keeps the focus in the main content while it checks and if it fails again", async () => {
+      const { answer } = await retryWithKeyboard();
+      const main = screen.getByRole("main");
+      expect(screen.getByRole("status")).toHaveTextContent("Cargando…");
+      expect(main).toHaveFocus();
+
+      answer(new HttpResponse(null, { status: 500 }));
+
+      await screen.findByRole("alert");
+      expect(screen.getByRole("main")).toBe(main);
+      expect(main).toHaveFocus();
+    });
+
+    it("asks to focus the content of the application afterwards", async () => {
+      const { answer, appProps } = await retryWithKeyboard();
+
+      answer(signedIn());
+
+      await screen.findByText(SHELL);
+      expect(appProps).toHaveBeenLastCalledWith(
+        expect.objectContaining({ focusContent: true }),
+      );
     });
   });
 

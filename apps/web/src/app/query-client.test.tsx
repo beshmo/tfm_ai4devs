@@ -35,6 +35,7 @@ function renderProbe() {
           query={query}
           isEmpty={(items) => items.length === 0}
           emptyText="fake nothing yet"
+          label="fake item list"
         >
           {() => <p>fake items</p>}
         </QueryView>

@@ -12,6 +12,7 @@ import { QueryView } from ".";
 const LOADING = "Cargando…";
 const LOAD_FAILED = "No se han podido cargar los datos.";
 const EMPTY = "fake nothing yet";
+const LABEL = "fake item list";
 
 interface Answer {
   resolve(items: string[]): void;
@@ -39,6 +40,7 @@ function renderView() {
         query={query}
         isEmpty={(items) => items.length === 0}
         emptyText={EMPTY}
+        label={LABEL}
       >
         {(items) => (
           <>
@@ -89,6 +91,8 @@ function renderView() {
 const retryButton = () => screen.getByRole("button", { name: "Reintentar" });
 const items = () =>
   screen.queryAllByRole("listitem").map((li) => li.textContent);
+
+const zone = () => screen.getByRole("group", { name: LABEL });
 
 function expectOnlyError() {
   expect(screen.getByRole("alert")).toHaveTextContent(LOAD_FAILED);
@@ -267,6 +271,7 @@ describe("QueryView", () => {
             query={query}
             isEmpty={(items) => items.length === 0}
             emptyText={EMPTY}
+            label={LABEL}
           >
             {(items) => <p>{items.join()}</p>}
           </QueryView>
@@ -312,6 +317,7 @@ describe("QueryView", () => {
           query={query}
           isEmpty={(items) => items.length === 0}
           emptyText={EMPTY}
+          label={LABEL}
         >
           {() => null}
         </QueryView>
@@ -342,5 +348,84 @@ describe("QueryView", () => {
     await view.user.keyboard("{Enter}");
 
     expect(view.queryFn).toHaveBeenCalledTimes(3);
+  });
+
+  it("is a group named by its label", () => {
+    renderView();
+
+    expect(zone()).toContainElement(screen.getByRole("status"));
+  });
+
+  it.each([
+    ["the items", ["first"], () => screen.findByRole("list")],
+    ["the empty state", [], () => screen.findByText(EMPTY)],
+  ])(
+    "keeps the focus of the retry button in the zone, down to %s",
+    async (_case, recovered, expected) => {
+      const view = renderView();
+      await view.fail(0);
+      await screen.findByRole("alert");
+      const group = zone();
+
+      retryButton().focus();
+      await view.user.keyboard("{Enter}");
+
+      expect(await screen.findByText(LOADING)).toBeInTheDocument();
+      expect(group).toHaveFocus();
+      await view.succeed(1, recovered);
+      await expected();
+      expect(zone()).toBe(group);
+      expect(group).toHaveFocus();
+    },
+  );
+
+  it("continues with the first control of the data on Tab", async () => {
+    const view = renderView();
+    await view.fail(0);
+    await screen.findByRole("alert");
+    retryButton().focus();
+    await view.user.keyboard("{Enter}");
+    await view.succeed(1, ["first"]);
+    await screen.findByRole("list");
+
+    await view.user.tab();
+
+    expect(screen.getByLabelText("note")).toHaveFocus();
+  });
+
+  it("moves the focus to the zone when the retry of a reload succeeds", async () => {
+    const view = renderView();
+    await view.succeed(0, ["first"]);
+    await screen.findByRole("list");
+    view.reload();
+    await view.fail(1);
+    await screen.findByRole("alert");
+
+    retryButton().focus();
+    await view.user.keyboard("{Enter}");
+    await view.succeed(2, ["first"]);
+
+    await vi.waitFor(() =>
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument(),
+    );
+    expect(zone()).toHaveFocus();
+  });
+
+  it("leaves a focus that is in a field when the error goes away", async () => {
+    const view = renderView();
+    await view.succeed(0, ["first"]);
+    const note = await screen.findByLabelText("note");
+    view.reload();
+    await view.fail(1);
+    await screen.findByRole("alert");
+    note.focus();
+
+    view.reload();
+    await view.succeed(2, ["first"]);
+
+    await vi.waitFor(() =>
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument(),
+    );
+    expect(note).toHaveFocus();
   });
 });

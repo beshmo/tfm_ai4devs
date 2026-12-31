@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useReducer, useState, type ReactNode } from "react";
+import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { ApiError, fetchCurrentUser, logout } from "../../api";
 import { LoadError, LoadingState } from "../../shared/states";
 import { useApiClient } from "../api-context";
@@ -12,7 +12,8 @@ export interface AuthGateProps {
     onLoggedIn(): void;
   }): ReactNode;
   renderApp(props: {
-    fromLogin: boolean;
+    /** The content takes the focus: the session starts with a login or a retry. */
+    focusContent: boolean;
     loggingOut: boolean;
     logoutFailed: boolean;
     onLogout(): void;
@@ -29,6 +30,8 @@ export function AuthGate({ renderLogin, renderApp }: AuthGateProps) {
   const queryClient = useQueryClient();
   const [state, dispatch] = useReducer(sessionReducer, initialSessionState);
   const [attempt, setAttempt] = useState(0);
+  // The same node while checking and on error: it keeps the focus of "Reintentar".
+  const mainRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     // Subscribed before asking for the user, so that no loss goes unnoticed.
@@ -80,21 +83,21 @@ export function AuthGate({ renderLogin, renderApp }: AuthGateProps) {
 
   switch (state.status) {
     case "checking":
-      return (
-        <main>
-          <LoadingState />
-        </main>
-      );
     case "unavailable":
       return (
-        <main>
-          <LoadError
-            message={messages.unavailable}
-            onRetry={() => {
-              dispatch({ type: "retry" });
-              setAttempt((previous) => previous + 1);
-            }}
-          />
+        <main ref={mainRef} tabIndex={-1}>
+          {state.status === "checking" ? (
+            <LoadingState />
+          ) : (
+            <LoadError
+              message={messages.unavailable}
+              focusFallbackRef={mainRef}
+              onRetry={() => {
+                dispatch({ type: "retry" });
+                setAttempt((previous) => previous + 1);
+              }}
+            />
+          )}
         </main>
       );
     case "anonymous":
@@ -104,7 +107,7 @@ export function AuthGate({ renderLogin, renderApp }: AuthGateProps) {
       });
     case "authenticated":
       return renderApp({
-        fromLogin: state.fromLogin,
+        focusContent: state.fromLogin || attempt > 0,
         loggingOut: state.loggingOut,
         logoutFailed: state.logoutFailed,
         onLogout: () => void handleLogout(),
