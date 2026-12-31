@@ -53,6 +53,7 @@ Decided in `docs/adr/0001-stack-tecnologico.md` (read it for rationale and alter
   - `pre-commit` — runs `pnpm test` then `pnpm lint-staged` (runs `eslint --fix` on staged `*.ts` files and `prettier --write` on staged `*.md` files, per `.lintstagedrc.json`).
   - `commit-msg` — rejects any commit whose message contains a `Co-Authored-By` trailer.
 - **Claude Code hook** (`.claude/settings.json`, `PreToolUse`/`Bash`, script in `.claude/hooks/block-main-commit.js`): blocks any `git commit` run while on the `main` branch. Create and switch to a branch first — see **Branches** below.
+- **Squash and merge from Claude Code**: the `backlog-orchestrator` flow ends with `git-manager` merging the pull request once every check passes. Auto mode can block that command, so each developer who wants it opts in with permission rules in their own `.claude/settings.local.json` (keep that file out of git): allow `Bash(gh pr merge * --squash --match-head-commit *)`, deny `Bash(gh pr merge * --admin*)` and `Bash(gh pr merge * --auto*)`. The rules do not look at the checks; the agents do that before merging. Without them, merge the pull request by hand.
 
 ## Development workflow: OpenSpec (spec-driven)
 
