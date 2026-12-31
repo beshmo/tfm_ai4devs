@@ -233,6 +233,20 @@ describe("ToastHost", () => {
       expect(content()).toHaveFocus();
     });
 
+    it("keeps the previous control when focused again from nowhere", async () => {
+      const user = userEvent.setup();
+      renderHost();
+      failure("Broken");
+      screen.getByLabelText("field").focus();
+      closeButton()!.focus();
+      closeButton()!.blur();
+      closeButton()!.focus();
+
+      await user.keyboard("{Enter}");
+
+      expect(screen.getByLabelText("field")).toHaveFocus();
+    });
+
     it("forgets the previous control of a closed message", async () => {
       const user = userEvent.setup();
       renderHost();

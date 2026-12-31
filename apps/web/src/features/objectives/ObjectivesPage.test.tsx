@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Objective } from "@diario/shared/contracts";
 import { HttpResponse, delay, http } from "msw";
@@ -125,7 +125,8 @@ const saveButton = (form: HTMLElement) =>
 const cancelButton = (form: HTMLElement) =>
   within(form).getByRole("button", { name: "Cancelar" });
 /** The text of the message of a failed save. */
-const failureMessage = () => screen.findByText(/^No se pudo guardar/);
+const failureMessage = () =>
+  screen.findByText(/^No se pudo guardar/, { selector: '[role="alert"] > p' });
 
 async function openCreateForm(user: User) {
   await user.click(newButton());
@@ -412,6 +413,38 @@ describe("ObjectivesPage", () => {
       expect(screen.queryByText(/^No se pudo guardar/)).not.toBeInTheDocument();
     });
 
+    it("announces the same field error again", async () => {
+      fakeApi();
+      const { user } = renderPage();
+      const form = await openCreateForm(user);
+      await user.keyboard("{Enter}");
+      const first = within(form).getByRole("alert");
+
+      await user.keyboard("{Enter}");
+
+      const second = within(form).getByRole("alert");
+      expect(second).toHaveTextContent("Escribe un título.");
+      expect(second).not.toBe(first);
+      expect(title()).toHaveAttribute("aria-describedby", second.id);
+    });
+
+    it("keeps a pasted title over the limit whole and rejects it", async () => {
+      const api = fakeApi();
+      const { user } = renderPage();
+      const form = await openCreateForm(user);
+      const long = "a".repeat(201);
+      await user.paste(long);
+
+      await user.click(saveButton(form));
+
+      expect(title()).toHaveValue(long);
+      expect(within(form).getByRole("alert")).toHaveTextContent(
+        "El título no puede tener más de 200 caracteres.",
+      );
+      expect(title()).toHaveFocus();
+      expect(api.writes).toEqual([]);
+    });
+
     it("can be done with the keyboard only", async () => {
       const api = fakeApi();
       const { user } = renderPage();
@@ -526,6 +559,42 @@ describe("ObjectivesPage", () => {
         "No se pudo guardar: revisa los campos marcados.",
       );
       expect(screen.queryByText(/secret/)).not.toBeInTheDocument();
+    });
+
+    it("sends one request for two submissions before the next render", async () => {
+      fakeApi();
+      const post = pendingWrite("post", "/api/objectives");
+      const { user } = renderPage();
+      const form = await openCreateForm(user);
+      await user.type(title(), "Once");
+
+      act(() => {
+        fireEvent.submit(form);
+        fireEvent.submit(form);
+      });
+
+      await post.answer(HttpResponse.json({}, { status: 201 }));
+      await vi.waitFor(() => expect(form).not.toBeInTheDocument());
+      expect(post.writes).toHaveLength(1);
+    });
+
+    it("leaves a focus in another form when the server rejects a field", async () => {
+      fakeApi([objective({ title: "Ship" })]);
+      const post = pendingWrite("post", "/api/objectives");
+      const { user } = renderPage();
+      await cards();
+      const creation = await openCreateForm(user);
+      await user.type(title(), "Title{Enter}");
+      const edition = await openEditForm(user, "Ship");
+
+      await post.answer(
+        apiFailure(400, "VALIDATION_FAILED", [{ path: "description" }]),
+      );
+
+      expect(
+        await within(creation).findByText("Este texto no es válido."),
+      ).toBeInTheDocument();
+      expect(field(edition, "Título")).toHaveFocus();
     });
 
     it("sends one request and admits no changes while saving", async () => {
@@ -827,6 +896,98 @@ describe("ObjectivesPage", () => {
       expect(field(other, "Descripción")).toHaveValue("Half written");
       expect(title()).toHaveValue("Also half written");
       expect(creation).toBeInTheDocument();
+    });
+
+    it("keeps the failure in its form when another save succeeds", async () => {
+      const first = full();
+      fakeApi([first, objective({ title: "Other" })]);
+      server.use(
+        http.patch(
+          "/api/objectives/:id",
+          () => apiFailure(500, "INTERNAL_ERROR"),
+          { once: true },
+        ),
+      );
+      const { user } = renderPage();
+      const failed = await openEditForm(user, "Ship");
+      const other = await openEditForm(user, "Other");
+      await user.type(field(failed, "Título"), " it{Enter}");
+      const inForm = await within(failed).findByText("No se pudo guardar.");
+      // The message already announces it.
+      expect(within(failed).queryByRole("alert")).not.toBeInTheDocument();
+
+      await user.type(field(other, "Título"), " one{Enter}");
+      await vi.waitFor(() => expect(other).not.toBeInTheDocument());
+
+      expect(screen.getByText(SAVED)).toBeInTheDocument();
+      expect(inForm).toBeInTheDocument();
+    });
+
+    it("removes the failure of a form when it is submitted again", async () => {
+      fakeApi([full()]);
+      server.use(
+        http.patch(
+          "/api/objectives/:id",
+          () => apiFailure(500, "INTERNAL_ERROR"),
+          { once: true },
+        ),
+      );
+      const { user } = renderPage();
+      const form = await openEditForm(user, "Ship");
+      await user.type(field(form, "Título"), " it{Enter}");
+      await within(form).findByText("No se pudo guardar.");
+
+      await retype(user, field(form, "Título"), "");
+      await user.click(saveButton(form));
+
+      expect(
+        within(form).queryByText("No se pudo guardar."),
+      ).not.toBeInTheDocument();
+    });
+
+    it("brings the focused button into view when its save fails", async () => {
+      // jsdom has no scrolling.
+      const scrolled = vi.fn();
+      HTMLElement.prototype.scrollIntoView = function (options) {
+        scrolled(this, options);
+      };
+      onTestFinished(() => {
+        Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+      });
+      fakeApi([full()]);
+      const patch = pendingWrite("patch", "/api/objectives/:id");
+      const { user } = renderPage();
+      const form = await openEditForm(user, "Ship");
+      await user.type(field(form, "Título"), " it");
+      const button = saveButton(form);
+      await user.click(button);
+
+      await patch.answer(apiFailure(500, "INTERNAL_ERROR"));
+      await within(form).findByText("No se pudo guardar.");
+
+      expect(scrolled).toHaveBeenCalledWith(button, { block: "nearest" });
+    });
+
+    it("does not scroll to a focus outside the form when its save fails", async () => {
+      // jsdom has no scrolling.
+      const scrolled = vi.fn();
+      HTMLElement.prototype.scrollIntoView = scrolled;
+      onTestFinished(() => {
+        Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+      });
+      fakeApi([full()]);
+      const patch = pendingWrite("patch", "/api/objectives/:id");
+      const { user } = renderPage();
+      const form = await openEditForm(user, "Ship");
+      await user.type(field(form, "Título"), " it{Enter}");
+      const outside = screen.getByRole("button", { name: "+ Nuevo objetivo" });
+      act(() => outside.focus());
+
+      await patch.answer(apiFailure(500, "INTERNAL_ERROR"));
+      await within(form).findByText("No se pudo guardar.");
+
+      expect(outside).toHaveFocus();
+      expect(scrolled).not.toHaveBeenCalled();
     });
 
     it("returns the focus to its own card after saving", async () => {

@@ -22,7 +22,7 @@ La API ya permite crear, editar y listar objetivos con sus contadores (E5-1.2 y 
 
 ### Modified Capabilities
 
-- `web-feedback`: dónde queda el foco al cerrar un mensaje y al terminar un reintento de carga.
+- `web-feedback`: dónde queda el foco al cerrar un mensaje y al terminar un reintento de carga, y que el mensaje no tape el control con el foco.
 - `web-access`: dónde queda el foco al reintentar la comprobación inicial de la sesión.
 
 ## Impact

@@ -126,6 +126,16 @@ header nav a:not([aria-current="page"]) {
   background: var(--color-bg);
 }
 
+/* Room for a message of up to four lines, so that scrolling to the focused
+   control leaves it above the message, also at the end of the page. */
+html:has(.toasts-open) {
+  scroll-padding-bottom: 8rem;
+}
+
+body:has(.toasts-open) {
+  padding-bottom: 8rem;
+}
+
 /* A long text without spaces must not push "Cerrar" off the screen. */
 .toasts > div {
   min-width: 0;

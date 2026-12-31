@@ -46,6 +46,8 @@ Así, al cerrarse el formulario la tarjeta ya tiene los datos nuevos. Si la reca
 
 Nunca `setQueryData`. Una respuesta tardía de otra sesión solo provoca una recarga con la sesión actual, y su mensaje va a un `ToastHost` desmontado.
 
+**El fallo también dentro del formulario.** El mensaje emergente es uno solo: el éxito de otro formulario lo sustituye y el que falló quedaría abierto sin explicación. Por eso, tras un guardado fallido, el formulario muestra además el mismo texto, sin `role="alert"` para no anunciarlo dos veces, hasta el siguiente envío. `ToastHost` no cambia.
+
 **Doble envío:** una `ref`, como en `LoginPage`, porque dos envíos pueden ocurrir antes del siguiente render. Mientras guarda, los campos son `readOnly` y los botones `aria-disabled` (no `disabled`, para conservar el foco); "Cancelar" tampoco actúa, porque no podría deshacer el envío.
 
 ### 3. Validación con el esquema del contrato
@@ -59,7 +61,7 @@ Alta y edición validan los tres campos con `CreateObjectiveRequestSchema`, que 
 | `invalid_format`                | "Este texto contiene caracteres que no se pueden guardar."                                                                                                            |
 | Campo rechazado por el servidor | "Este texto no es válido."                                                                                                                                            |
 
-Cada error es un `role="alert"` ligado con `aria-describedby`, y el campo lleva `aria-invalid`, como en `LoginPage`. Los identificadores salen de `useId`, porque puede haber varios formularios. El foco va al primer campo erróneo. Un título vacío no publica además un mensaje emergente: el error del campo ya se ve y se anuncia.
+Cada error es un `role="alert"` ligado con `aria-describedby`, y el campo lleva `aria-invalid`, como en `LoginPage`. La `key` del error es un contador de intentos, como en `LoadError` y `ToastHost`: repetir el mismo error inserta un nodo nuevo, que se vuelve a anunciar. Los identificadores salen de `useId`, porque puede haber varios formularios. El foco va al primer campo erróneo. Un título vacío no publica además un mensaje emergente: el error del campo ya se ve y se anuncia.
 
 Mensaje emergente de un guardado fallido, siempre con `saveFailedMessage`:
 
@@ -115,7 +117,15 @@ Alternativa descartada: ocultarlos. Con todos archivados se vería "Todavía no 
 
 Alternativa descartada: dar altura y nombre a la zona vacía. Dejaría a la usuaria en una caja sin contenido y lejos de lo que hacía.
 
-### 9. OWASP Top 10
+### 9. El mensaje no tapa el control con el foco
+
+El mensaje está fijo abajo. Mientras hay uno abierto, `app.css` reserva 8rem (hasta cuatro líneas) con `scroll-padding-bottom` en `html` y `padding-bottom` en `body`, ambos con `:has(.toasts-open)`. Así, el `focus()` que devuelve el foco al cerrar un formulario desplaza la página lo necesario, también al final de ella.
+
+Tras un fallo el orden es el contrario: el foco ya está en "Guardar" cuando aparece el mensaje y nada se desplaza. `ObjectiveForm`, al mostrar el texto del fallo, lleva a la vista con `scrollIntoView({ block: "nearest" })` el control con el foco, si sigue dentro del formulario. **Comprobado** en Chromium a 1000x1000 y 360x740: solo con CSS, "Guardar" queda tapado.
+
+Alternativa descartada: hacerlo en `ToastHost` para cualquier control; movería la página con cada mensaje, también mientras la usuaria está en otra cosa.
+
+### 10. OWASP Top 10
 
 | Categoría             | Aplicación                                                                                                                               |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
@@ -136,4 +146,7 @@ Alternativa descartada: dar altura y nombre a la zona vacía. Dejaría a la usua
 - [Dos guardados a la vez: el segundo cancela la recarga del primero, que puede mostrar un instante el valor anterior] → la recarga del segundo lo corrige.
 - [Al volver a la pestaña tras guardar desde otra se ve un instante la lista anterior] → se vuelve a pedir al montarse.
 - [El objetivo nuevo aparece al final y puede quedar fuera de la pantalla] → el mensaje de éxito lo confirma; el orden es el de la API.
+- [Aceptado: si un `PATCH` falla pero se había guardado y su recarga también falla, la copia al volver a editar es antigua; cancelar y editar puede cerrar sin enviar. Igual al abrir la edición antes de que llegue la recarga] → la lista avisa de que puede no ser actual, y se corrige al recargar.
+- [Aceptado: una recarga que no responde mantiene el formulario en "Guardando…" tras el mensaje de éxito. Tras un fallo, el texto dentro del formulario y el desplazamiento también esperan a que termine la recarga; mientras, solo se ve el mensaje emergente] → cambiar de pestaña lo libera.
+- [Un mensaje de más de cuatro líneas, o ampliado, podría tapar en parte el control] → los textos actuales ocupan como mucho tres a 360 px.
 - [jsdom no reproduce del todo el foco ni la disposición de un navegador] → tarea 5.3.

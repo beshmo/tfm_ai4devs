@@ -112,6 +112,19 @@ describe("App objectives", () => {
     expect(api.listRequests).toBeGreaterThan(before);
   });
 
+  it("tells in another tab that a save failed", async () => {
+    const api = fakeApi();
+    const { user } = renderApp();
+    await createPending(user, api);
+    await openTab(user, "Tareas");
+
+    await act(async () =>
+      api.creations[0]!(new HttpResponse(null, { status: 500 })),
+    );
+
+    expect(await screen.findByText("No se pudo guardar.")).toBeInTheDocument();
+  });
+
   it("keeps nothing of a save answered in the next session", async () => {
     const api = fakeApi();
     const { user, cached } = renderApp();

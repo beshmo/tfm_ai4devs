@@ -42,6 +42,21 @@ Un mensaje de éxito SHALL desaparecer solo a los 5 segundos. Uno de error SHALL
 
 ## ADDED Requirements
 
+### Requirement: The message does not hide the focused control
+
+Con un mensaje abierto, el control que recibe el foco al cerrarse un formulario SHALL quedar visible por encima del mensaje, también al final de la página. Lo mismo SHALL ocurrir con el control que ya tenía el foco en un formulario cuyo guardado falla.
+
+#### Scenario: Form closed at the end of the page
+
+- **WHEN** se cierra un formulario al final de la página con un mensaje abierto
+- **THEN** el botón que recupera el foco queda por encima del mensaje
+
+#### Scenario: Failed save with the button at the bottom
+
+- **GIVEN** "Guardar" tiene el foco en la parte baja de la ventana
+- **WHEN** el guardado falla
+- **THEN** el botón queda por encima del mensaje
+
 ### Requirement: Focus after retrying a load
 
 Si el foco está en "Reintentar" cuando el botón desaparece, SHALL pasar a la zona de los datos, que SHALL tener un nombre accesible y seguir ahí mientras cambia lo que muestra. Si el foco está en otro sitio, SHALL NOT moverse.

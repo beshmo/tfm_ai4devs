@@ -87,3 +87,11 @@ Los tests se escriben antes y se ven fallar por el motivo esperado. La API se si
 - [x] 5.2 Actualizar `CLAUDE.md`: el estado del proyecto y las reglas de `apps/web` (consultas compartidas en `api/`; recargar en `onSettled`, cancelando antes la carga en curso; `label` en `QueryView`; `useFocusFallback` para lo que desaparece con el foco). Actualizar `docs/arquitectura.md` §6.1 (filas de `ToastHost`, `QueryView` y `ObjectiveList`, con `ObjectiveForm`) y §6.2 (dónde viven las consultas y cuándo se recargan). Verificación: `make format-check` pasa.
 - [x] 5.3 Comprobar la pestaña en un navegador real, sin añadir nada al repositorio: levantar un proyecto de compose desechable (`-p verify`, con `WEB_PORT` y `POSTGRES_PORT` libres y un fichero de entorno temporal con contraseñas aleatorias) y recorrerlo con la imagen de Playwright de Microsoft en un contenedor. Comprobar, solo con teclado: alta y edición; el contorno de foco visible tras "Cerrar" y tras "Reintentar" (con `api` parado y arrancado de nuevo, también al abrir la aplicación); los saltos de línea; y un texto de 200 caracteres sin espacios a 360 px sin desplazamiento horizontal. Eliminar después el proyecto con `down -v`. Si no se puede descargar la imagen, dejar la tarea sin marcar y decirlo, para hacerla a mano.
 - [x] 5.4 Ejecutar `make validate`, `make build`, `make test` y `openspec validate add-objectives-tab --strict`. Verificación: todo en verde.
+
+## 6. Correcciones de la verificación y la revisión adversarial
+
+- [x] 6.1 Con TDD: el texto del fallo dentro del formulario, el error de campo anunciado de nuevo y el control con el foco por encima del mensaje (diseño, decisiones 2, 3 y 9). Comprobado en un navegador real a 1000x1000 y 360x740.
+- [x] 6.2 Añadir los tests que faltaban (texto pegado sobre el límite, foco ante un campo rechazado, fallo en otra pestaña, doble envío, destino del foco que es un ancestro, `relatedTarget` nulo y aserción de caché completa en `App.test.tsx`). Cada uno de los nuevos falla con su mutación.
+- [x] 6.3 Anotar en el diseño los riesgos aceptados y actualizar las especificaciones.
+- [x] 6.4 Quitar de `CLAUDE.md` la segunda descripción, repetida, de E5-1.4 y "; the tabs still have no content" de la primera.
+- [x] 6.5 Ejecutar `make validate`, `make build`, `make test` y `openspec validate add-objectives-tab --strict`.

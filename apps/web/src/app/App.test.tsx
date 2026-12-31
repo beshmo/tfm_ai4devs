@@ -322,7 +322,7 @@ describe("App", () => {
           () => new Promise<Response>((resolve) => (answer = resolve)),
         ),
       );
-      const { user, apiClient, loadTasks, cachedTasks } = renderApp("/diary");
+      const { user, apiClient, loadTasks, cached } = renderApp("/diary");
       await shell();
       const request = vi.spyOn(apiClient, "request");
       await user.click(logoutButton());
@@ -340,7 +340,7 @@ describe("App", () => {
       expectTab("Diario", "/diary");
       // The only alert left is the region of the messages, without any text.
       expect(screen.getByRole("alert")).toBeEmptyDOMElement();
-      expect(cachedTasks()).toEqual([[{ title: "Task of demo2" }]]);
+      expect(cached()).toEqual([[{ title: "Task of demo2" }]]);
     });
   });
 

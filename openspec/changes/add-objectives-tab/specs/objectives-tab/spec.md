@@ -81,6 +81,11 @@ Antes de enviar, el formulario SHALL aplicar los límites de la API: título obl
 - **WHEN** el título tiene 200 emojis de un solo punto de código
 - **THEN** se guarda sin error
 
+#### Scenario: Same error again
+
+- **WHEN** se envía dos veces seguidas con el mismo error de campo
+- **THEN** el error se vuelve a anunciar
+
 #### Scenario: Unsupported characters
 
 - **WHEN** un campo contiene el carácter NUL o un sustituto Unicode suelto
@@ -88,12 +93,18 @@ Antes de enviar, el formulario SHALL aplicar los límites de la API: título obl
 
 ### Requirement: Failed objective save
 
-Si un guardado falla, SHALL verse un mensaje que empiece por "No se pudo guardar", con el motivo si se conoce y nunca el `message` de la API, y el formulario SHALL seguir abierto con lo escrito.
+Si un guardado falla, SHALL verse un mensaje que empiece por "No se pudo guardar", con el motivo si se conoce y nunca el `message` de la API, y el formulario SHALL seguir abierto con lo escrito. El formulario SHALL mostrar también ese texto, sin volver a anunciarlo, hasta que se envíe de nuevo.
 
 #### Scenario: Server or network failure
 
 - **WHEN** el guardado recibe un `500` o falla por red
 - **THEN** se ve "No se pudo guardar." y el formulario conserva lo escrito y puede volver a enviarse
+
+#### Scenario: Another form saves after a failure
+
+- **GIVEN** falló el guardado de una edición
+- **WHEN** otro formulario se guarda bien y su mensaje sustituye al del fallo
+- **THEN** el formulario que falló sigue mostrando el motivo
 
 #### Scenario: Wrong device date
 

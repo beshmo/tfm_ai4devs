@@ -1,6 +1,13 @@
 import type { Objective } from "@diario/shared/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId, useRef, useState, type FormEvent, type RefObject } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type RefObject,
+} from "react";
 import { createObjective, reloadObjectives, updateObjective } from "../../api";
 import { useApiClient } from "../../app/api-context";
 import { useToast } from "../../shared/feedback";
@@ -48,6 +55,10 @@ export function ObjectiveForm({
   const [initial] = useState(() => formValues(objective));
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState<FieldErrors>({});
+  // The message may be replaced by the one of another form: it stays here too.
+  const [failure, setFailure] = useState<string>();
+  // Counted so that a repeated error is a new node, announced again.
+  const [attempt, setAttempt] = useState(0);
   // A ref, not the state: two submissions may happen before the next render.
   const inFlight = useRef(false);
   const attempted = useRef(new Set<FieldName>());
@@ -64,6 +75,16 @@ export function ObjectiveForm({
   });
   const saving = mutation.isPending;
 
+  // The focus was there before the message of the failure, which may cover it:
+  // scrolled into view again, with the room that app.css leaves for the message.
+  useLayoutEffect(() => {
+    const focused = document.activeElement;
+    if (failure && formRef.current?.contains(focused)) {
+      // Missing in jsdom.
+      focused?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [failure, formRef]);
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (inFlight.current) return;
@@ -71,6 +92,8 @@ export function ObjectiveForm({
 
     const { errors: invalid, data } = validateObjective(values);
     setErrors(invalid);
+    setFailure(undefined);
+    setAttempt((previous) => previous + 1);
     if (!data) return focusFirstField(form, invalid);
 
     let send: () => Promise<void>;
@@ -90,8 +113,9 @@ export function ObjectiveForm({
       onSuccess: onClose,
       onError: (error) => {
         inFlight.current = false;
-        const { fields } = describeSaveError(error, { editing });
+        const { message, fields } = describeSaveError(error, { editing });
         setErrors(fields);
+        setFailure(message);
         if (form.contains(document.activeElement)) {
           focusFirstField(form, fields);
         }
@@ -124,7 +148,7 @@ export function ObjectiveForm({
         )}
         {invalid && (
           // An alert, because focusing the field says nothing if it already had it.
-          <p id={errorId} role="alert" className="field-error">
+          <p key={attempt} id={errorId} role="alert" className="field-error">
             {errors[field]}
           </p>
         )}
@@ -144,6 +168,8 @@ export function ObjectiveForm({
       {renderField("title")}
       {renderField("description")}
       {renderField("measurement")}
+      {/* Not an alert: the message of the failure has already announced it. */}
+      {failure && <p className="field-error">{failure}</p>}
       <div className="objective-form-actions">
         {/* aria-disabled instead of disabled, which would drop the focus. */}
         <button type="submit" aria-disabled={saving || undefined}>

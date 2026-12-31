@@ -29,18 +29,28 @@ function Fixture({ shown }: { shown: boolean }) {
   );
 }
 
+/** The fallback is an ancestor, mounted in the same commit as the element. */
+function Inside({ shown }: { shown: boolean }) {
+  const fallbackRef = useRef<HTMLElement>(null);
+  return (
+    <main ref={fallbackRef} tabIndex={-1}>
+      {shown && <Removable fallbackRef={fallbackRef} />}
+    </main>
+  );
+}
+
 describe.each([
   ["plain rendering", false],
   ["StrictMode", true],
 ])("useFocusFallback in %s", (_mode, strict) => {
-  function renderFixture() {
+  function renderFixture(Component = Fixture) {
     const tree = (shown: boolean) =>
       strict ? (
         <StrictMode>
-          <Fixture shown={shown} />
+          <Component shown={shown} />
         </StrictMode>
       ) : (
-        <Fixture shown={shown} />
+        <Component shown={shown} />
       );
     const { rerender } = render(tree(true));
     return { remove: () => rerender(tree(false)) };
@@ -53,6 +63,15 @@ describe.each([
     remove();
 
     expect(screen.getByRole("heading")).toHaveFocus();
+  });
+
+  it("moves the focus to an ancestor mounted with its element", () => {
+    const { remove } = renderFixture(Inside);
+    screen.getByRole("button", { name: "inside" }).focus();
+
+    remove();
+
+    expect(screen.getByRole("main")).toHaveFocus();
   });
 
   it("leaves a focus that is somewhere else", () => {
