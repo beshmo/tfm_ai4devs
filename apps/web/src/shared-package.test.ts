@@ -1,5 +1,5 @@
 import { LoginRequestSchema, UserSchema } from "@diario/shared/contracts";
-import { CalendarDate } from "@diario/shared/kernel";
+import { CalendarDate, TASK_STATUSES } from "@diario/shared/kernel";
 
 describe("@diario/shared/contracts", () => {
   it("validates a login request from web", () => {
@@ -22,5 +22,9 @@ describe("@diario/shared/kernel", () => {
     const newYear = CalendarDate.fromIso("2027-01-01");
 
     expect(newYear.daysSince(CalendarDate.fromIso("2026-12-31"))).toBe(1);
+  });
+
+  it("loads the task statuses from web", () => {
+    expect(TASK_STATUSES).toContain("IN_PROGRESS");
   });
 });

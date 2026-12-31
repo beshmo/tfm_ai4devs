@@ -480,7 +480,7 @@ El tema claro u oscuro es solo CSS (variables y `prefers-color-scheme`), sin `Th
 
 El paquete no contiene reglas de negocio de escritura: esas viven solo en el dominio del backend.
 
-**Cómo se consume.** Cada submódulo es un punto de entrada propio (`@diario/shared/kernel`, hoy con `CalendarDate`, y `@diario/shared/contracts`), sin índice raíz. La API es CommonJS y lo carga compilado desde `dist/`; Vite, Vitest y el _typecheck_ de la web leen el código fuente de `src/`. Por eso hay que compilar `shared` (`make build-shared` o `pnpm --filter @diario/shared build`) antes de comprobar tipos, probar, compilar o arrancar la API: los objetivos de `make`, `pnpm test` y el `Dockerfile` de la API ya lo hacen. Quien ejecute a mano `pnpm --filter @diario/api …` tiene que compilarlo antes, también después de modificarlo.
+**Cómo se consume.** Cada submódulo es un punto de entrada propio (`@diario/shared/kernel`, hoy con `CalendarDate` y `TaskStatus`, y `@diario/shared/contracts`), sin índice raíz. La API es CommonJS y lo carga compilado desde `dist/`; Vite, Vitest y el _typecheck_ de la web leen el código fuente de `src/`. Por eso hay que compilar `shared` (`make build-shared` o `pnpm --filter @diario/shared build`) antes de comprobar tipos, probar, compilar o arrancar la API: los objetivos de `make`, `pnpm test` y el `Dockerfile` de la API ya lo hacen. Quien ejecute a mano `pnpm --filter @diario/api …` tiene que compilarlo antes, también después de modificarlo.
 
 ---
 
