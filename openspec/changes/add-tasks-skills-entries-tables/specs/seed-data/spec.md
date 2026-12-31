@@ -65,6 +65,11 @@ El _seed_ SHALL crear solo las tareas y entradas sembradas que falten y SHALL NO
 - **WHEN** se borra una tarea sembrada sin entradas y se vuelve a ejecutar el _seed_
 - **THEN** la tarea reaparece con el mismo `id`, el mismo número y sus valores iniciales, y las demás no cambian
 
+#### Scenario: Task is not left half created
+
+- **WHEN** falta una tarea sembrada, otra competencia ocupa el `id` de una de las competencias que necesita, con otra clave, y se ejecuta el _seed_
+- **THEN** el _seed_ falla sin crear la tarea ni sus vínculos, y tras borrar esa competencia la siguiente ejecución crea la tarea completa
+
 ### Requirement: Seed reuses rows that already use a natural key
 
 Si una usuaria ya tiene, con otro `id`, una tarea con un número sembrado, una competencia con una clave sembrada o una entrada en una fecha sembrada, el _seed_ SHALL terminar sin error, SHALL NOT duplicar ni modificar esa fila, y SHALL usar su `id` real en las filas que cree y dependan de ella. Si un objetivo sembrado no pertenece a la dueña de la tarea que se crea, la tarea SHALL crearse sin objetivo.

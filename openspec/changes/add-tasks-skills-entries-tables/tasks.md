@@ -32,7 +32,15 @@ Los tests de integración se ejecutan con `make test-integration-ci`: necesita D
 
 - [x] 3.1 Ejecutar `make validate`, `make test` y `make test-integration-ci`. Verificación: los tres terminan sin errores.
 - [x] 3.2 Comprobar el arranque desde cero en `docker compose` con un proyecto desechable (`docker compose -p verify --env-file .env -f deploy/compose/docker-compose.yml up --build -d`, y al terminar, `down -v`). Necesita un `.env` local; si falta alguna variable, pedirla a la propietaria sin escribirla en el repositorio ni mostrarla. Verificación: `migrate-seed` termina con código 0 también al lanzarlo una segunda vez, y `api` queda sana.
-- [x] 3.3 Repasar el diff frente al análisis OWASP del diseño y al alcance: sin contraseñas ni datos personales, sin SQL con valores concatenados, sin cambios en `apps/api/src/`, `apps/web` ni `packages/shared`, y sin `task_code_sequence`. Verificación: `git diff --stat main` y `git status --short` solo muestran los ficheros previstos en `proposal.md` y los de este change.
+- [x] 3.3 Repasar el diff frente al análisis OWASP del diseño y al alcance: sin contraseñas ni datos personales, sin SQL con valores concatenados, en `apps/api/src/` solo el comentario de `countsFor`, sin cambios en `apps/web` ni `packages/shared`, y sin `task_code_sequence`. Verificación: `git diff --stat main` y `git status --short` solo muestran los ficheros previstos en `proposal.md` y los de este change.
+
+## 4. Correcciones de la revisión
+
+- [x] 4.1 (TDD) Test en `task-table.int-spec.ts` que exige rechazar el cambio de dueña de un objetivo con tareas (visto fallar) y foránea tarea → objetivo en `ON UPDATE NO ACTION` en `schema.prisma` y en la migración, con su escenario, modelo de datos y diseño.
+- [x] 4.2 Anotar el límite de longitud de `name_key` (ticket E2-1.2 y diseño) y el de los contadores hasta E5-1.3 (diseño y comentario de `countsFor`).
+- [x] 4.3 Test de atomicidad de una tarea sembrada en `seed-diary.int-spec.ts`, comprobado quitando temporalmente la transacción, y su escenario.
+- [x] 4.4 `seed-main.int-spec.ts` comprueba la salida de las dos ejecuciones, y `README.md` describe la búsqueda por clave natural.
+- [x] 4.5 `make validate`, `make test`, `make test-integration-ci` y `openspec validate --strict` sin errores.
 
 ## Workflow follow-up
 

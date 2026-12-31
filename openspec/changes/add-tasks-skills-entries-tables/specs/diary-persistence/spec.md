@@ -80,7 +80,7 @@ Una tarea SHALL tener fecha de finalización si y solo si su estado es `COMPLETE
 
 ### Requirement: Task links only to an objective of its owner
 
-Una tarea SHALL poder no tener objetivo; si lo tiene, SHALL ser un objetivo existente de la misma usuaria. La base SHALL impedir borrar un objetivo con tareas vinculadas.
+Una tarea SHALL poder no tener objetivo; si lo tiene, SHALL ser un objetivo existente de la misma usuaria. La base SHALL impedir borrar un objetivo con tareas vinculadas, y cambiar su dueña SHALL NOT arrastrarlas a otra usuaria: la base rechaza el cambio.
 
 #### Scenario: Task without objective
 
@@ -106,6 +106,11 @@ Una tarea SHALL poder no tener objetivo; si lo tiene, SHALL ser un objetivo exis
 
 - **WHEN** se intenta borrar un objetivo con al menos una tarea vinculada
 - **THEN** la base rechaza el borrado, y el objetivo y la tarea siguen presentes
+
+#### Scenario: Changing the owner of an objective with tasks
+
+- **WHEN** se intenta cambiar la dueña de un objetivo con una tarea vinculada que no tiene competencias ni entradas y cuyo número está libre en la otra usuaria
+- **THEN** la base rechaza el cambio, y el objetivo y la tarea conservan su dueña
 
 ### Requirement: Skill is unique per user by its key
 

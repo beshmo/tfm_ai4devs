@@ -206,7 +206,7 @@ Es un `enum` de PostgreSQL generado por Prisma. Los mismos valores están en `Ta
 - **El código `T-003` no se guarda**: lo forma `TaskCode` a partir de `number` (prefijo `T-` y al menos tres cifras, sin límite superior). Al resolver `/tasks/{code}`, el dominio solo acepta la forma canónica (`T-003`, no `T-3` ni `T-0003`) y busca por `(user_id, number)`.
 - **El `CHECK` de RF-24** es la red de seguridad de la invariante que ya comprueba la entidad `Task`: si un camino olvidara borrar `completed_on` al salir de `Completada`, la transacción entera se deshace.
 - **Cadenas vacías.** El dominio guarda `outcome` y `evidence` recortados y convierte la cadena vacía en `NULL`, para que "falta el resultado" tenga un único valor y la comparación de "dato cambiado" (RF-12) no distinga `''` de `NULL`.
-- **Inquilino del objetivo.** El caso de uso busca el objetivo por `(id, user_id)` y responde `404` si no existe o es de otra usuaria (D-8); lo prueba un test de contrato con las dos usuarias del _seed_. La foránea compuesta (decisión DM-5, [ADR-0004](./adr/0004-foranea-compuesta-objetivo.md)) es la red de seguridad. Con `objective_id` a `NULL`, PostgreSQL no comprueba la foránea (`MATCH SIMPLE`), así que una tarea sin objetivo es válida.
+- **Inquilino del objetivo.** El caso de uso busca el objetivo por `(id, user_id)` y responde `404` si no existe o es de otra usuaria (D-8); lo prueba un test de contrato con las dos usuarias del _seed_. La foránea compuesta (decisión DM-5, [ADR-0004](./adr/0004-foranea-compuesta-objetivo.md)) es la red de seguridad. Con `objective_id` a `NULL`, PostgreSQL no comprueba la foránea (`MATCH SIMPLE`), así que una tarea sin objetivo es válida. La foránea es `ON UPDATE NO ACTION` y no la `CASCADE` que Prisma pone por defecto: con la cascada, cambiar la dueña de un objetivo traspasaría en silencio sus tareas a la otra usuaria, así que la base rechaza el cambio.
 - **Borrado** (RF-25): `entry_item.task_id` es `ON DELETE RESTRICT`, así que una tarea mencionada por alguna entrada no se puede borrar ni por error; sus filas de `task_skill` sí se borran en cascada.
 
 ### 3.6 `skill`
@@ -370,7 +370,7 @@ model Task {
   updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user      AppUser     @relation(fields: [userId], references: [id], onDelete: Restrict)
-  objective Objective?  @relation(fields: [objectiveId, userId], references: [id, userId], onDelete: Restrict)
+  objective Objective?  @relation(fields: [objectiveId, userId], references: [id, userId], onDelete: Restrict, onUpdate: NoAction)
   items     EntryItem[]
   skills    TaskSkill[]
 
