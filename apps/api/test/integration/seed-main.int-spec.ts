@@ -41,6 +41,13 @@ describe("seed entry point", () => {
       )[0].n,
     );
 
+  const countDiary = async () =>
+    (
+      await prisma.$queryRaw<{ tasks: number; entries: number }[]>`
+        SELECT (SELECT count(*) FROM task)::int AS tasks,
+               (SELECT count(*) FROM entry)::int AS entries`
+    )[0];
+
   beforeEach(() => resetDatabase());
   afterAll(() => prisma.$disconnect());
 
@@ -52,6 +59,7 @@ describe("seed entry point", () => {
     expect(run.stderr).toContain("SEED_USER2_PASSWORD");
     expect(await count()).toBe(0);
     expect(await countObjectives()).toBe(0);
+    expect(await countDiary()).toEqual({ tasks: 0, entries: 0 });
   });
 
   it("fails and writes nothing, not even demo, when one variable is missing", async () => {
@@ -105,5 +113,12 @@ describe("seed entry point", () => {
     expect(second.stdout).toContain("demo unchanged");
     expect(await count()).toBe(2);
     expect(await countObjectives()).toBe(3);
+    expect(await countDiary()).toEqual({ tasks: 6, entries: 5 });
+
+    const written = await prisma.$queryRaw<{ text: string }[]>`
+      SELECT title AS text FROM task
+      UNION ALL SELECT note FROM entry_item WHERE note <> ''`;
+    const output = `${second.stdout}${second.stderr}`;
+    for (const { text } of written) expect(output).not.toContain(text);
   });
 });

@@ -51,6 +51,28 @@ describe("seed", () => {
       FROM objective o JOIN app_user u ON u.id = o.user_id
       ORDER BY u.username, o.title`;
 
+  /** Identifier and owner of every seeded diary row. */
+  const diaryKeys = () =>
+    prisma.$queryRaw<{ kind: string; id: string; user_id: string }[]>`
+      SELECT 'task' AS kind, id::text AS id, user_id::text AS user_id FROM task
+      UNION ALL SELECT 'skill', id::text, user_id::text FROM skill
+      UNION ALL SELECT 'task_skill', task_id::text || skill_id::text,
+                       user_id::text FROM task_skill
+      UNION ALL SELECT 'entry', id::text, user_id::text FROM entry
+      UNION ALL SELECT 'entry_item', id::text, user_id::text FROM entry_item
+      ORDER BY kind, id`;
+  const linkedTasks = (objectiveId: string) =>
+    prisma.$queryRaw<{ id: string }[]>`
+      SELECT id::text AS id FROM task
+      WHERE objective_id = ${objectiveId}::uuid`;
+  /** Fails when there is nothing to unlink: the test would prove nothing. */
+  const unlinkTasks = async (objectiveId: string) =>
+    expect(
+      await prisma.$executeRaw`
+        UPDATE task SET objective_id = NULL
+        WHERE objective_id = ${objectiveId}::uuid`,
+    ).toBeGreaterThan(0);
+
   beforeEach(() => resetDatabase());
   afterAll(() => prisma.$disconnect());
 
@@ -111,6 +133,10 @@ describe("seed", () => {
     await runSeed(prisma, cfg);
     const first = await users();
     const firstObjectives = await objectives();
+    const firstDiary = await diaryKeys();
+    await prisma.$executeRaw`DELETE FROM entry`;
+    await prisma.$executeRaw`DELETE FROM task`;
+    await prisma.$executeRaw`DELETE FROM skill`;
     await prisma.$executeRaw`DELETE FROM objective`;
     await prisma.$executeRaw`DELETE FROM app_user`;
 
@@ -122,6 +148,8 @@ describe("seed", () => {
     const keys = (rows: ObjectiveRow[]) => rows.map((r) => [r.id, r.user_id]);
     expect(keys(await objectives())).toEqual(keys(firstObjectives));
     expect(firstObjectives).toHaveLength(3);
+    expect(await diaryKeys()).toEqual(firstDiary);
+    expect(firstDiary).not.toHaveLength(0);
   });
 
   it("stores only an Argon2id hash that verifies the password", async () => {
@@ -284,6 +312,7 @@ describe("seed", () => {
     it("does not reassign a seeded objective owned by another user", async () => {
       const cfg = config();
       await runSeed(prisma, cfg);
+      await unlinkTasks(full);
       await prisma.$executeRaw`
         UPDATE objective SET user_id = ${SEED_USERS.demo2.id}::uuid
         WHERE id = ${full}::uuid`;
@@ -299,6 +328,7 @@ describe("seed", () => {
       const cfg = config();
       await runSeed(prisma, cfg);
       const before = await objectives();
+      await unlinkTasks(full);
       await prisma.$executeRaw`DELETE FROM objective WHERE id = ${full}::uuid`;
 
       await runSeed(prisma, cfg);
@@ -313,6 +343,7 @@ describe("seed", () => {
         };
       expect(byId(after, full)).toEqual(initial(byId(before, full)));
       expect(byId(after, full)).toBeDefined();
+      expect(await linkedTasks(full)).toEqual([]);
     });
 
     it("assigns objectives to the existing demo row, whatever its id", async () => {
