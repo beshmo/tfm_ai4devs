@@ -415,7 +415,7 @@ flowchart TB
     subgraph shared["shared"]
         skills["SkillsInput (sugerencias, Intro no envía)"]
         confirm["InlineConfirm"]
-        states["LoadingState · LoadError · EmptyState"]
+        states["QueryView · LoadingState · LoadError · EmptyState"]
     end
 
     app --> auth --> login
@@ -437,25 +437,26 @@ El tema claro u oscuro es solo CSS (variables y `prefers-color-scheme`), sin `Th
 | `anonymous`     | `LoginPage`, con o sin aviso de sesión caducada | `401` al arrancar, cierre correcto (sin aviso) o `401` con el marco abierto (con aviso) |
 | `authenticated` | `AppShell`                                      | `me` `200` o inicio de sesión correcto                                                  |
 
-| Componente / pieza              | Responsabilidad                                                                                                                                   | Requisitos              |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| `AuthGate` + cliente HTTP       | Detecta la sesión al arrancar; ante cualquier `401` limpia la caché y vuelve a `LoginPage`                                                        | RF-1, RF-2              |
-| `AppShell` / `Header`           | Pestañas, resumen en vivo (consulta `summary` invalidada tras cada mutación), "Cerrar sesión" en las cuatro pestañas                              | RF-1, RF-4              |
-| `ToastHost`                     | Mensajes "Entrada guardada" / "No se pudo guardar…" a partir del resultado de cada mutación                                                       | RF-5                    |
-| `InlineConfirm`                 | Confirmación de eliminaciones dentro de la página; nunca `window.confirm`                                                                         | RF-5                    |
-| `LoadingState` / `LoadError`    | El shell no pinta listas ni estados vacíos hasta que llegan las colecciones iniciales; si fallan, muestra el error de carga                       | RF-6                    |
-| `EntryEditor`                   | Formulario único del Diario: fecha (máximo hoy), elementos, tarea u objetivo nuevos en línea; conserva lo escrito si falla                        | RF-7…RF-9, RNF-1, RNF-5 |
-| `SkillsInput`                   | Sugerencias en vivo, sustitución del fragmento, Intro elige la primera y no envía el formulario                                                   | RF-13, RNF-11           |
-| `EntryHistory`                  | Agrupación por mes, enlace del ID a Tareas (`/tasks?open=T-003`), editar y eliminar                                                               | RF-16…RF-19             |
-| `TaskList` / `TaskDetail`       | Lista en el orden del servidor, un solo desplegado (estado en la URL), línea de tiempo con indicador solo en los cambios de estado                | RF-20…RF-25             |
-| `ObjectiveList`                 | Tarjetas con contadores, archivados en su sección, bloqueo de eliminación con propuesta de archivar                                               | RF-27…RF-31             |
-| `PeriodSelector`                | Las cuatro opciones; usa `CalendarDate` y `computePeriod` de `packages/shared/kernel`; mensajes propios si faltan fechas                          | RF-32                   |
-| `MarkdownPreview` y exportación | Muestra el Markdown **tal cual lo devuelve la API**; copiar con alternativa de selección; descarga con nombre `informe-diario-<desde>_<hasta>.md` | RF-37, RF-38, RF-39     |
-| `DownloadPdf` (S1)              | Genera el PDF A4 en el navegador a partir del `ReportModel` (no del Markdown), con numeración de páginas, cargado de forma diferida               | RF-40                   |
+| Componente / pieza              | Responsabilidad                                                                                                                                         | Requisitos              |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| `AuthGate` + cliente HTTP       | Detecta la sesión al arrancar; ante cualquier `401` limpia la caché y vuelve a `LoginPage`                                                              | RF-1, RF-2              |
+| `AppShell` / `Header`           | Pestañas, resumen en vivo (consulta `summary` invalidada tras cada mutación), "Cerrar sesión" en las cuatro pestañas                                    | RF-1, RF-4              |
+| `ToastHost`                     | Un mensaje a la vez, "Entrada guardada" / "No se pudo guardar…", publicado por cada mutación; dentro de `AppShell`, así que termina con la sesión       | RF-5                    |
+| `InlineConfirm`                 | Confirmación de eliminaciones dentro de la página; nunca `window.confirm`                                                                               | RF-5                    |
+| `QueryView` y estados           | `QueryView` elige entre `LoadingState`, `LoadError` con "Reintentar", `EmptyState` y los datos: el vacío solo tras una respuesta correcta sin elementos | RF-6                    |
+| `EntryEditor`                   | Formulario único del Diario: fecha (máximo hoy), elementos, tarea u objetivo nuevos en línea; conserva lo escrito si falla                              | RF-7…RF-9, RNF-1, RNF-5 |
+| `SkillsInput`                   | Sugerencias en vivo, sustitución del fragmento, Intro elige la primera y no envía el formulario                                                         | RF-13, RNF-11           |
+| `EntryHistory`                  | Agrupación por mes, enlace del ID a Tareas (`/tasks?open=T-003`), editar y eliminar                                                                     | RF-16…RF-19             |
+| `TaskList` / `TaskDetail`       | Lista en el orden del servidor, un solo desplegado (estado en la URL), línea de tiempo con indicador solo en los cambios de estado                      | RF-20…RF-25             |
+| `ObjectiveList`                 | Tarjetas con contadores, archivados en su sección, bloqueo de eliminación con propuesta de archivar                                                     | RF-27…RF-31             |
+| `PeriodSelector`                | Las cuatro opciones; usa `CalendarDate` y `computePeriod` de `packages/shared/kernel`; mensajes propios si faltan fechas                                | RF-32                   |
+| `MarkdownPreview` y exportación | Muestra el Markdown **tal cual lo devuelve la API**; copiar con alternativa de selección; descarga con nombre `informe-diario-<desde>_<hasta>.md`       | RF-37, RF-38, RF-39     |
+| `DownloadPdf` (S1)              | Genera el PDF A4 en el navegador a partir del `ReportModel` (no del Markdown), con numeración de páginas, cargado de forma diferida                     | RF-40                   |
 
 ### 6.2 Estado y lógica en el cliente
 
 - **Estado de servidor** con TanStack Query: una consulta por colección (`entries`, `tasks`, `objectives`, `summary`, `report`). Cada mutación, al terminar, **invalida** las consultas afectadas en vez de replicar en el cliente las reglas de fusión o de recálculo; la verdad siempre es la respuesta del servidor (RNF-6). Con la escala de RNF-3 el coste de recargar es despreciable.
+- **Fallar enseguida** (`createQueryClient`): consultas sin reintentos automáticos (`retry: false`), para que el error se muestre y se reintente con "Reintentar"; consultas y mutaciones con `networkMode: "always"`, para que sin conexión fallen en lugar de quedar en pausa; las consultas fijan además `refetchOnReconnect: true`, para recargar al recuperar la red.
 - **Estado de interfaz** local a cada componente (formularios, pestaña, tarea desplegada en la URL). Sin Redux ni almacén global.
 - **Lógica pura en funciones/hooks separados** (ADR-0002): `computePeriod`, agrupación por mes, filtrado de sugerencias, cálculo de los indicadores de la línea de tiempo. Se prueban con Vitest sin montar el DOM.
 - **Diseño**: CSS con variables para el tema claro/oscuro según `prefers-color-scheme` y _layout_ que pasa a una columna en pantallas estrechas, sin desplazamiento horizontal (RNF-8). Textos en español (RNF-10).

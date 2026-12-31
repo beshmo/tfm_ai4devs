@@ -16,6 +16,9 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
+    // Tests change the time zone with `vi.stubEnv("TZ", …)`: it reaches `Date` in
+    // a child process, not in a worker thread. Do not switch to `threads`.
+    pool: "forks",
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
   },

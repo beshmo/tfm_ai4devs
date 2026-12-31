@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useReducer, useState, type ReactNode } from "react";
 import { ApiError, fetchCurrentUser, logout } from "../../api";
+import { LoadError, LoadingState } from "../../shared/states";
 import { useApiClient } from "../api-context";
 import { messages } from "../messages";
 import { initialSessionState, sessionReducer } from "./session-state";
@@ -81,22 +82,19 @@ export function AuthGate({ renderLogin, renderApp }: AuthGateProps) {
     case "checking":
       return (
         <main>
-          <p role="status">{messages.loading}</p>
+          <LoadingState />
         </main>
       );
     case "unavailable":
       return (
         <main>
-          <p role="alert">{messages.unavailable}</p>
-          <button
-            type="button"
-            onClick={() => {
+          <LoadError
+            message={messages.unavailable}
+            onRetry={() => {
               dispatch({ type: "retry" });
               setAttempt((previous) => previous + 1);
             }}
-          >
-            {messages.retry}
-          </button>
+          />
         </main>
       );
     case "anonymous":

@@ -1,10 +1,10 @@
-import { QueryClient } from "@tanstack/react-query";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { createApiClient } from "../api";
 import { server } from "../test/server";
 import { App } from "./App";
+import { createQueryClient } from "./query-client";
 
 // Records every render of the tasks tab, even one that is replaced at once.
 const tasksPageRendered = vi.hoisted(() => vi.fn());
@@ -64,7 +64,7 @@ function fakeApi(initialUser: string | null = null) {
 
 function renderApp(path: string) {
   window.history.replaceState(null, "", path);
-  const queryClient = new QueryClient();
+  const queryClient = createQueryClient();
   const apiClient = createApiClient({ queryClient });
   render(<App queryClient={queryClient} apiClient={apiClient} />);
   const loadTasks = () =>
@@ -200,8 +200,10 @@ describe("App", () => {
 
       await user.click(logoutButton());
 
-      expect((await screen.findByRole("alert")).textContent).toBe(
-        LOGOUT_FAILED,
+      // By text: the shell also has the (empty) alert region of the messages.
+      expect(await screen.findByText(LOGOUT_FAILED)).toHaveAttribute(
+        "role",
+        "alert",
       );
       expect(screen.queryByText("Unexpected error")).not.toBeInTheDocument();
       expectTab("Objetivos", "/objectives");
@@ -291,7 +293,8 @@ describe("App", () => {
       await act(() => logoutSettled);
 
       expectTab("Diario", "/diary");
-      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      // The only alert left is the region of the messages, without any text.
+      expect(screen.getByRole("alert")).toBeEmptyDOMElement();
       expect(cached()).toEqual([[{ title: "Task of demo2" }]]);
     });
   });

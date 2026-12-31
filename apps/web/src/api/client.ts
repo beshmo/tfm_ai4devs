@@ -1,8 +1,13 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { localToday } from "../shared/local-date";
 
 const API_PREFIX = "/api";
 /** A 401 here means "wrong credentials", not "session lost" (design.md, decision 3). */
 const LOGIN_PATH = "/auth/login";
+/** Same rule as the server: any other method is a write and needs the date. */
+const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+/** By segment: `/authors` is not authentication. */
+const AUTH_PATH = /^\/auth(?:[/?#]|$)/;
 
 /** Error returned by the API, following the `Error` schema of docs/api/openapi.yaml. */
 export class ApiError extends Error {
@@ -81,6 +86,9 @@ export function createApiClient({
     const { method = "GET", body, signal } = options;
     const headers = new Headers({ Accept: "application/json" });
     if (body !== undefined) headers.set("Content-Type", "application/json");
+    if (!READ_METHODS.has(method.toUpperCase()) && !AUTH_PATH.test(path)) {
+      headers.set("X-Client-Date", localToday().toString());
+    }
 
     let response: Response;
     try {

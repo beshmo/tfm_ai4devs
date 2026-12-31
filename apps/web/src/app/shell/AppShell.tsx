@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { NavLink, Navigate, Route, Routes } from "react-router";
+import { ToastHost } from "../../shared/feedback";
 import { messages } from "../messages";
 import { HOME_PATH, tabs } from "./tabs";
 
@@ -50,14 +51,17 @@ export function AppShell({
           {messages.logoutFailed}
         </p>
       )}
-      <main ref={mainRef} tabIndex={-1}>
-        <Routes>
-          {tabs.map(({ path, Page }) => (
-            <Route key={path} path={path} element={<Page />} />
-          ))}
-          <Route path="*" element={<Navigate to={HOME_PATH} replace />} />
-        </Routes>
-      </main>
+      {/* Inside the shell: the messages end with the session. */}
+      <ToastHost>
+        <main ref={mainRef} tabIndex={-1}>
+          <Routes>
+            {tabs.map(({ path, Page }) => (
+              <Route key={path} path={path} element={<Page />} />
+            ))}
+            <Route path="*" element={<Navigate to={HOME_PATH} replace />} />
+          </Routes>
+        </main>
+      </ToastHost>
     </>
   );
 }
