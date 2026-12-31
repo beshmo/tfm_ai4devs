@@ -103,3 +103,27 @@ header nav a:not([aria-current="page"]) {
 .field-error {
   margin: 0;
 }
+
+/* Fixed at the bottom; in the DOM it comes before the content (design.md). */
+.toasts {
+  position: fixed;
+  right: var(--space);
+  bottom: var(--space);
+  left: var(--space);
+  z-index: 1;
+}
+
+.toasts-open {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space);
+  padding: 0.5rem var(--space);
+  border: 1px solid var(--color-border);
+  border-radius: 0.25rem;
+  background: var(--color-bg);
+}
+
+.toasts p {
+  margin: 0;
+}
