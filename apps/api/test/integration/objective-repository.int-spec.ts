@@ -90,6 +90,23 @@ describe("PrismaObjectiveRepository", () => {
       (await repository.list(userId)).map((o) => [o.id, o.counts]),
     );
 
+  /** A repository over its own client, which records the SQL it sends. */
+  const recordingRepository = () => {
+    const client = new PrismaClient({
+      datasourceUrl: process.env.TEST_DATABASE_URL,
+      log: [{ emit: "event", level: "query" }],
+    });
+    const queries: string[] = [];
+    client.$on("query", (event) => queries.push(event.query));
+    return {
+      client,
+      queries,
+      repository: new PrismaObjectiveRepository(
+        client as unknown as PrismaService,
+      ),
+    };
+  };
+
   beforeEach(async () => {
     await resetDatabase();
     owner = await createUser("alice");
@@ -131,6 +148,29 @@ describe("PrismaObjectiveRepository", () => {
         description: null,
         measurement: null,
       });
+    });
+
+    it("does not query the tasks to answer three zeros", async () => {
+      const { client, queries, repository: recorded } = recordingRepository();
+
+      try {
+        const objective = await recorded.create(owner, {
+          title: "Title",
+          description: null,
+          measurement: null,
+        });
+
+        expect(objective.counts).toEqual(NO_COUNTS);
+        // The insert proves that the queries are being recorded.
+        expect(queries).toContainEqual(
+          expect.stringContaining('INSERT INTO "public"."objective"'),
+        );
+        expect(queries).not.toContainEqual(
+          expect.stringContaining('"public"."task"'),
+        );
+      } finally {
+        await client.$disconnect();
+      }
     });
 
     it("keeps whole the longest texts, counted in code points", async () => {
@@ -267,19 +307,11 @@ describe("PrismaObjectiveRepository", () => {
     });
 
     it("sends the same number of queries for one and for several objectives", async () => {
-      const client = new PrismaClient({
-        datasourceUrl: process.env.TEST_DATABASE_URL,
-        log: [{ emit: "event", level: "query" }],
-      });
-      let queries = 0;
-      client.$on("query", () => queries++);
-      const counted = new PrismaObjectiveRepository(
-        client as unknown as PrismaService,
-      );
+      const { client, queries, repository: counted } = recordingRepository();
       const queriesOfList = async (objectives: number) => {
-        queries = 0;
+        queries.length = 0;
         expect(await counted.list(owner)).toHaveLength(objectives);
-        return queries;
+        return queries.length;
       };
 
       try {

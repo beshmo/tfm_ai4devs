@@ -36,6 +36,8 @@ Los tests se escriben antes y se ven fallar. Los de integración se ejecutan con
 
 - [x] 2.2 Implementar `list` con el orden de la decisión 1 y sustituir `countsFor` por el cálculo con `groupBy` filtrado por `userId`, para `list` y `update`; `create` devuelve ceros sin consultar (diseño, decisiones 1 a 3). Eliminar el comentario del hueco aceptado y los `eslint-disable`. Verificación: `make test-integration-ci` y `make lint` en verde.
 
+- [x] 2.3 Fijar con un test de integración que `create` no consulta la tabla `task` y devuelve tres ceros (diseño, decisión 3). Verificación: con la consulta de contadores añadida temporalmente en `create`, el test falla; sin ella, `make test-integration-ci` en verde.
+
 ## 3. Aislamiento y extremo a extremo
 
 - [x] 3.1 Ampliar `test/integration/isolation/objectives.int-spec.ts` y quitar su comentario inicial sobre la falta de lectura:
