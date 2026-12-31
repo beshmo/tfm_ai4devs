@@ -1,4 +1,6 @@
+import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import path from "node:path";
 import { Prisma, PrismaClient, TaskStatus } from "@prisma/client";
 import { TASK_STATUSES } from "@diario/shared/kernel";
 import type { TaskWithActivity } from "../../src/domain/task/task-with-activity";
@@ -142,8 +144,10 @@ describe("PrismaTaskRepository", () => {
 
   it("orders the skills by position, not by name or saving order", async () => {
     const task = await createTask(owner, 1);
-    await addSkill(owner, task, "Automatización", 1);
-    await addSkill(owner, task, "PostgreSQL", 0);
+    const id = (last: number) => `00000000-0000-4000-8000-00000000000${last}`;
+    // Name, id and saving order all put "Automatización" first.
+    await addSkill(owner, task, "Automatización", 1, id(1));
+    await addSkill(owner, task, "PostgreSQL", 0, id(2));
 
     expect((await listed(owner))[0].skills).toEqual([
       "PostgreSQL",
@@ -171,9 +175,10 @@ describe("PrismaTaskRepository", () => {
     const two = await createTask(owner, 1);
     const one = await createTask(owner, 2);
     await createTask(owner, 3);
-    await addEntry(owner, "2026-03-22", two, one);
-    // The older entry is saved later.
+    // The most recent entry is saved neither first nor last.
     await addEntry(owner, "2026-03-01", two);
+    await addEntry(owner, "2026-03-22", two, one);
+    await addEntry(owner, "2026-03-10", two);
 
     expect(
       (await listed(owner)).map((t) => [
@@ -182,10 +187,50 @@ describe("PrismaTaskRepository", () => {
         t.entryCount,
       ]),
     ).toEqual([
-      ["T-001", "2026-03-22", 2],
+      ["T-001", "2026-03-22", 3],
       ["T-002", "2026-03-22", 1],
       ["T-003", null, 0],
     ]);
+  });
+
+  it("reads the date columns as the same day west of UTC", async () => {
+    const task = await createTask(owner, 1, {
+      status: "COMPLETED",
+      completedOn: day("2026-01-01"),
+    });
+    await addEntry(owner, "2026-03-01", task);
+    // A child process: the time zone of this one is already fixed.
+    const script = `
+      const { PrismaService } = require("./src/infrastructure/persistence/prisma.service");
+      const { PrismaTaskRepository } = require("./src/infrastructure/persistence/prisma-task.repository");
+      const prisma = new PrismaService(process.env.TEST_DATABASE_URL);
+      new PrismaTaskRepository(prisma)
+        .list(${JSON.stringify(owner)})
+        .then(([task]) => process.stdout.write(JSON.stringify({
+          westOfUtc: new Date(0).getTimezoneOffset() > 0,
+          completedOn: String(task.completedOn),
+          lastActivityOn: String(task.lastActivityOn),
+        })))
+        .finally(() => prisma.$disconnect());
+    `;
+
+    const run = spawnSync(
+      process.execPath,
+      ["--require", "tsx/cjs", "-e", script],
+      {
+        cwd: path.resolve(__dirname, "../.."),
+        env: { ...process.env, TZ: "America/Los_Angeles" },
+        encoding: "utf8",
+        timeout: 20_000,
+      },
+    );
+
+    expect(run.stderr).toBe("");
+    expect(JSON.parse(run.stdout)).toEqual({
+      westOfUtc: true,
+      completedOn: "2026-01-01",
+      lastActivityOn: "2026-03-01",
+    });
   });
 
   it("returns an empty list to a user without tasks", async () => {
