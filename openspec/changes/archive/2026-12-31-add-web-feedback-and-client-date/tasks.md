@@ -1,6 +1,6 @@
 # Tasks
 
-Criterios heredados de [E5-1](../../../docs/backlog/E5-objetivos/us-crear-y-editar-objetivos.md) y DoD de E5-1.4:
+Criterios heredados de [E5-1](../../../../docs/backlog/E5-objetivos/us-crear-y-editar-objetivos.md) y DoD de E5-1.4:
 
 | Criterio o DoD                                                | Tareas             |
 | ------------------------------------------------------------- | ------------------ |
