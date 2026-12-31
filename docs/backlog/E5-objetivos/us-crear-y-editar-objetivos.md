@@ -90,3 +90,4 @@ Es la primera historia con contenido en una pestaña, así que carga con el inte
 - **DoD específico:**
   - Tests de componentes escritos antes, uno por criterio heredado.
   - Formulario usable solo con teclado; textos en español.
+  - Resuelve [#52](https://github.com/beshmo/tfm_ai4devs/issues/52): la lista de objetivos se recarga también cuando falla una edición.
