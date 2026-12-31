@@ -1,6 +1,6 @@
 # Proposal
 
-Ticket [E5-1.3](../../../docs/backlog/E5-objetivos/us-crear-y-editar-objetivos.md) · criterios 5, 6 (datos) y 9 · RF-29, RF-3.
+Ticket [E5-1.3](../../../../docs/backlog/E5-objetivos/us-crear-y-editar-objetivos.md) · criterios 5, 6 (datos) y 9 · RF-29, RF-3.
 
 ## Why
 
