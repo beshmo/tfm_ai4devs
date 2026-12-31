@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
+import { byCodeUnit } from "../../support/by-code-unit";
 import {
   createIsolationContext,
   expectNotFound,
@@ -29,7 +30,7 @@ describe("isolation between demo and demo2: objectives", () => {
   const ownObjective = async (userId: string) => (await rowsOf(userId))[0].id;
   const list = (user: UserClient, path = "/api/objectives") => user.get(path);
   const listedIds = (body: { items: { id: string }[] }) =>
-    body.items.map((item) => item.id).sort();
+    body.items.map((item) => item.id).sort(byCodeUnit);
   /** T-001, T-002 and T-003 of criterion 5, with numbers the seed leaves free. */
   const addExampleTasks = (userId: string, objectiveId: string) =>
     prisma.task.createMany({

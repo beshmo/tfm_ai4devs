@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { PrismaClient, type TaskStatus } from "@prisma/client";
 import { PrismaObjectiveRepository } from "../../src/infrastructure/persistence/prisma-objective.repository";
 import { PrismaService } from "../../src/infrastructure/persistence/prisma.service";
+import { byCodeUnit } from "../support/by-code-unit";
 import { resetDatabase } from "./database";
 
 const NO_COUNTS = { tasks: 0, completed: 0, achievements: 0 };
@@ -289,7 +290,7 @@ describe("PrismaObjectiveRepository", () => {
       const first = await repository.list(owner);
       const second = await repository.list(owner);
 
-      expect(first.map((o) => o.id)).toEqual([...ids].sort());
+      expect(first.map((o) => o.id)).toEqual([...ids].sort(byCodeUnit));
       expect(second).toStrictEqual(first);
     });
 
