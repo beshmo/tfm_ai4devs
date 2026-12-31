@@ -202,4 +202,6 @@ Respeta a la vez prioridad de producto y dependencias. **La dependencia manda so
 
 Como son lógica pura, E2-1.2 se puede adelantar en cuanto exista E4-1.2, y E3-1.2 en cuanto exista E5-1.2.
 
+**Pendientes técnicos al completar las tareas de la Entrega 2:** [#50](https://github.com/beshmo/tfm_ai4devs/issues/50) (`Cache-Control: no-store` en la API) y [#51](https://github.com/beshmo/tfm_ai4devs/issues/51) (alertas de seguridad de las dependencias).
+
 **Lo más rentable ahora mismo:** empezar a construir por E1-1.1. Las decisiones que dejaban pendientes los tickets detallados del README ya están tomadas (ver "Decisiones de la propietaria que recogen los tickets"), así que E1-1, E5-1, E4-1, E2-1 y E3-1 pueden construirse sin preguntas abiertas.
