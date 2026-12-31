@@ -43,9 +43,7 @@ export function App({
         <BrowserRouter useTransitions={false}>
           <AuthGate
             renderLogin={(props) => <LoginScreen {...props} />}
-            renderApp={({ fromLogin, ...props }) => (
-              <AppShell {...props} focusContent={fromLogin} />
-            )}
+            renderApp={(props) => <AppShell {...props} />}
           />
         </BrowserRouter>
       </ApiClientContext>

@@ -33,6 +33,7 @@ a {
 }
 
 input,
+textarea,
 button {
   font: inherit;
   padding: 0.4rem 0.75rem;
@@ -42,7 +43,8 @@ button {
   color: var(--color-text);
 }
 
-input[aria-invalid="true"] {
+input[aria-invalid="true"],
+textarea[aria-invalid="true"] {
   border-color: var(--color-error);
 }
 
@@ -124,6 +126,16 @@ header nav a:not([aria-current="page"]) {
   background: var(--color-bg);
 }
 
+/* Room for a message of up to four lines, so that scrolling to the focused
+   control leaves it above the message, also at the end of the page. */
+html:has(.toasts-open) {
+  scroll-padding-bottom: 8rem;
+}
+
+body:has(.toasts-open) {
+  padding-bottom: 8rem;
+}
+
 /* A long text without spaces must not push "Cerrar" off the screen. */
 .toasts > div {
   min-width: 0;
@@ -136,4 +148,62 @@ header nav a:not([aria-current="page"]) {
 
 .toasts button {
   flex-shrink: 0;
+}
+
+.objectives {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space);
+  padding: 0;
+  list-style: none;
+}
+
+.objectives > li {
+  padding: var(--space);
+  border: 1px solid var(--color-border);
+  border-radius: 0.25rem;
+}
+
+.objectives h3 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.objectives dt {
+  font-weight: 700;
+}
+
+.objectives dd {
+  margin: 0;
+}
+
+.objective-badge {
+  display: inline-block;
+  margin: 0;
+  padding: 0 0.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.25rem;
+  font-size: 0.875rem;
+}
+
+/* Texts of the user: their line breaks are kept and long words are cut. */
+.objective-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.objective-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.objective-form textarea {
+  resize: vertical;
+}
+
+.objective-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }

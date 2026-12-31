@@ -53,6 +53,9 @@ function fakeApi(initialUser: string | null = null) {
       api.user = null;
       return new HttpResponse(null, { status: 204 });
     }),
+    http.get("/api/objectives", () =>
+      api.user ? HttpResponse.json({ items: [] }) : noSession(),
+    ),
     http.get("/api/tasks", () =>
       api.user
         ? HttpResponse.json([{ title: `Task of ${api.user}` }])
@@ -77,7 +80,13 @@ function renderApp(path: string) {
       .getQueryCache()
       .getAll()
       .map((query) => query.state.data);
-  return { apiClient, loadTasks, cached, user: userEvent.setup() };
+  // With a session, the open tab has entries of its own in the cache.
+  const cachedTasks = () =>
+    queryClient
+      .getQueryCache()
+      .findAll({ queryKey: ["tasks"] })
+      .map((query) => query.state.data);
+  return { apiClient, loadTasks, cached, cachedTasks, user: userEvent.setup() };
 }
 
 type User = ReturnType<typeof userEvent.setup>;
@@ -150,6 +159,42 @@ describe("App", () => {
     });
   });
 
+  describe("retrying the session check", () => {
+    async function retry(user: string | null) {
+      const api = fakeApi(user);
+      server.use(
+        http.get(
+          "/api/auth/me",
+          () => new HttpResponse(null, { status: 500 }),
+          {
+            once: true,
+          },
+        ),
+      );
+      const app = renderApp("/diary");
+      const button = await screen.findByRole("button", { name: "Reintentar" });
+      button.focus();
+      await app.user.keyboard("{Enter}");
+      return api;
+    }
+
+    it("focuses the content of the application with a session", async () => {
+      await retry("demo");
+
+      await shell();
+
+      await vi.waitFor(() => expect(screen.getByRole("main")).toHaveFocus());
+    });
+
+    it("focuses the username field without a session", async () => {
+      await retry(null);
+
+      await loginButton();
+
+      expect(screen.getByLabelText("Usuario")).toHaveFocus();
+    });
+  });
+
   describe("logging out", () => {
     it.each(TABS)(
       "returns from %s to the login screen and ends the session",
@@ -193,7 +238,7 @@ describe("App", () => {
       ["a network failure", () => HttpResponse.error()],
     ])("stays in the tab after %s and can retry", async (_case, failure) => {
       fakeApi("demo");
-      const { user, loadTasks, cached } = renderApp("/objectives");
+      const { user, loadTasks, cached, cachedTasks } = renderApp("/objectives");
       await shell();
       await act(loadTasks);
       server.use(http.post("/api/auth/logout", failure, { once: true }));
@@ -207,7 +252,7 @@ describe("App", () => {
       );
       expect(screen.queryByText("Unexpected error")).not.toBeInTheDocument();
       expectTab("Objetivos", "/objectives");
-      expect(cached()).toEqual([[{ title: "Task of demo" }]]);
+      expect(cachedTasks()).toEqual([[{ title: "Task of demo" }]]);
       expect(logoutButton()).not.toHaveAttribute("aria-disabled");
 
       await user.click(logoutButton());

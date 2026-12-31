@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useEffect } from "react";
+import { createRef, useEffect, useState } from "react";
 import { ToastHost, useToast } from ".";
 
 let toast: ReturnType<typeof useToast>;
@@ -10,12 +10,24 @@ function Probe() {
   useEffect(() => {
     toast = current;
   });
-  return <input aria-label="field" />;
+  const [removable, setRemovable] = useState(true);
+  return (
+    <>
+      <input aria-label="field" />
+      {removable && <input aria-label="removable field" />}
+      <button type="button" onClick={() => setRemovable(false)}>
+        remove the field
+      </button>
+    </>
+  );
 }
 
+const contentRef = createRef<HTMLElement>();
 const host = () => (
-  <ToastHost>
-    <Probe />
+  <ToastHost contentRef={contentRef}>
+    <main ref={contentRef} tabIndex={-1}>
+      <Probe />
+    </main>
   </ToastHost>
 );
 const renderHost = () => render(host());
@@ -25,7 +37,8 @@ const failure = (text: string) => act(() => toast.showError(text));
 const elapse = (ms: number) => act(() => vi.advanceTimersByTime(ms));
 const status = () => screen.getByRole("status");
 const alert = () => screen.getByRole("alert");
-const zone = () => status().parentElement;
+const zone = () => status().parentElement!;
+const content = () => screen.getByRole("main");
 const closeButton = () => screen.queryByRole("button", { name: "Cerrar" });
 
 describe("ToastHost", () => {
@@ -162,8 +175,20 @@ describe("ToastHost", () => {
   });
 
   describe("dismissal", () => {
+    async function close(
+      user: ReturnType<typeof userEvent.setup>,
+      device: string,
+    ) {
+      if (device === "mouse") {
+        await user.click(closeButton()!);
+      } else {
+        closeButton()!.focus();
+        await user.keyboard("{Enter}");
+      }
+    }
+
     it.each(["mouse", "keyboard"])(
-      "closes with the %s and keeps the focus in the message zone",
+      "closes with the %s and returns the focus to where it was",
       async (device) => {
         const user = userEvent.setup();
         renderHost();
@@ -171,23 +196,84 @@ describe("ToastHost", () => {
         const button = closeButton()!;
         expect(status()).not.toContainElement(button);
         expect(alert()).not.toContainElement(button);
+        screen.getByLabelText("field").focus();
 
-        if (device === "mouse") {
-          await user.click(button);
-        } else {
-          button.focus();
-          await user.keyboard("{Enter}");
-        }
+        await close(user, device);
 
         expect(alert()).toBeEmptyDOMElement();
         expect(closeButton()).not.toBeInTheDocument();
-        expect(zone()).toHaveFocus();
-        await user.tab();
         expect(screen.getByLabelText("field")).toHaveFocus();
       },
     );
 
-    it("keeps the focus in the zone when a success expires with it on the button", () => {
+    it.each(["mouse", "keyboard"])(
+      "closes with the %s and focuses the content without a previous control",
+      async (device) => {
+        const user = userEvent.setup();
+        renderHost();
+        failure("Broken");
+
+        await close(user, device);
+
+        expect(content()).toHaveFocus();
+      },
+    );
+
+    it("focuses the content when the previous control is gone", async () => {
+      const user = userEvent.setup();
+      renderHost();
+      failure("Broken");
+      screen.getByLabelText("removable field").focus();
+      closeButton()!.focus();
+      // A click without focus: the focus stays on the close button.
+      fireEvent.click(screen.getByRole("button", { name: "remove the field" }));
+
+      await user.keyboard("{Enter}");
+
+      expect(content()).toHaveFocus();
+    });
+
+    it("keeps the previous control when focused again from nowhere", async () => {
+      const user = userEvent.setup();
+      renderHost();
+      failure("Broken");
+      screen.getByLabelText("field").focus();
+      closeButton()!.focus();
+      closeButton()!.blur();
+      closeButton()!.focus();
+
+      await user.keyboard("{Enter}");
+
+      expect(screen.getByLabelText("field")).toHaveFocus();
+    });
+
+    it("forgets the previous control of a closed message", async () => {
+      const user = userEvent.setup();
+      renderHost();
+      failure("Broken");
+      screen.getByLabelText("field").focus();
+      await close(user, "keyboard");
+
+      failure("Broken again");
+      (document.activeElement as HTMLElement).blur();
+      await close(user, "keyboard");
+
+      expect(content()).toHaveFocus();
+    });
+
+    it("returns the focus when a success expires with it on the button", () => {
+      vi.useFakeTimers();
+      renderHost();
+      success("Saved");
+      screen.getByLabelText("field").focus();
+      closeButton()!.focus();
+
+      elapse(5000);
+
+      expect(screen.getByLabelText("field")).toHaveFocus();
+    });
+
+    it("focuses the content when a success expires without a previous control", () => {
       vi.useFakeTimers();
       renderHost();
       success("Saved");
@@ -195,7 +281,16 @@ describe("ToastHost", () => {
 
       elapse(5000);
 
-      expect(zone()).toHaveFocus();
+      expect(content()).toHaveFocus();
+    });
+
+    it("never focuses the message zone", () => {
+      renderHost();
+      failure("Broken");
+
+      zone().focus();
+
+      expect(zone()).not.toHaveFocus();
     });
 
     it("does not take the focus when the close button did not have it", () => {
