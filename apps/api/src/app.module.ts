@@ -7,9 +7,16 @@ import { HealthController } from "./interface/health/health.controller";
 import { ObjectivesModule } from "./interface/objectives/objectives.module";
 import { PersistenceModule } from "./interface/persistence/persistence.module";
 import { SessionGuard } from "./interface/session/session.guard";
+import { TasksModule } from "./interface/tasks/tasks.module";
 
 @Module({
-  imports: [PersistenceModule, ClockModule, AuthModule, ObjectivesModule],
+  imports: [
+    PersistenceModule,
+    ClockModule,
+    AuthModule,
+    ObjectivesModule,
+    TasksModule,
+  ],
   controllers: [HealthController],
   providers: [
     { provide: APP_GUARD, useClass: SessionGuard },
