@@ -1,6 +1,6 @@
 # Proposal
 
-Ticket [E4-1.2](../../../docs/backlog/E4-seguimiento-de-tareas/us-lista-de-tareas.md) · criterios 1 a 6 (datos) y 9 · RF-15 (formato del ID), RF-20, RF-3.
+Ticket [E4-1.2](../../../../docs/backlog/E4-seguimiento-de-tareas/us-lista-de-tareas.md) · criterios 1 a 6 (datos) y 9 · RF-15 (formato del ID), RF-20, RF-3.
 
 ## Why
 

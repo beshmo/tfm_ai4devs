@@ -1,6 +1,6 @@
 # Tasks
 
-Criterios heredados de [E4-1](../../../docs/backlog/E4-seguimiento-de-tareas/us-lista-de-tareas.md), en su parte de servidor:
+Criterios heredados de [E4-1](../../../../docs/backlog/E4-seguimiento-de-tareas/us-lista-de-tareas.md), en su parte de servidor:
 
 | Criterio o DoD                                               | Tareas        |
 | ------------------------------------------------------------ | ------------- |
