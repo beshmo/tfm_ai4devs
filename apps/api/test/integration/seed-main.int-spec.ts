@@ -106,9 +106,10 @@ describe("seed entry point", () => {
       SEED_USER2_PASSWORD: randomBytes(18).toString("base64url"),
     };
 
-    expect(runSeedProcess(env).status).toBe(0);
+    const first = runSeedProcess(env);
     const second = runSeedProcess(env);
 
+    expect(first.status).toBe(0);
     expect(second.status).toBe(0);
     expect(second.stdout).toContain("demo unchanged");
     expect(await count()).toBe(2);
@@ -118,7 +119,9 @@ describe("seed entry point", () => {
     const written = await prisma.$queryRaw<{ text: string }[]>`
       SELECT title AS text FROM task
       UNION ALL SELECT note FROM entry_item WHERE note <> ''`;
-    const output = `${second.stdout}${second.stderr}`;
+    const output = [first, second]
+      .map((run) => `${run.stdout}${run.stderr}`)
+      .join("");
     for (const { text } of written) expect(output).not.toContain(text);
   });
 });

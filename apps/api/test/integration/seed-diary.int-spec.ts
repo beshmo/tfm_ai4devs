@@ -2,7 +2,12 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import * as argon2 from "argon2";
 import { Client } from "pg";
-import { SEED_OBJECTIVES, SEED_USERS, runSeed } from "../../prisma/seed";
+import {
+  SEED_OBJECTIVES,
+  SEED_SKILLS,
+  SEED_USERS,
+  runSeed,
+} from "../../prisma/seed";
 import {
   createTempDatabase,
   dropTempDatabase,
@@ -616,6 +621,33 @@ describe("seed diary data", () => {
         { number: 1, objective_id: null },
         { number: 3, objective_id: null },
       ]);
+    });
+
+    it("does not leave a task half created", async () => {
+      await seedThenClearDiary();
+      // Takes the id of the second skill of task 1, so the failure happens after
+      // the task and its first link have been written.
+      const taken = await insertSkill(db, {
+        ...demo,
+        id: SEED_SKILLS[1].id,
+        name: "Other",
+        name_key: "other",
+      });
+      const created = () =>
+        rows(
+          `SELECT t.id, ts.position FROM task t
+           LEFT JOIN task_skill ts ON ts.task_id = t.id
+           WHERE t.user_id = $1 AND t.number = 1 ORDER BY ts.position`,
+          [demo.user_id],
+        );
+
+      await expect(seed()).rejects.toMatchObject({ code: "P2002" });
+      expect(await created()).toEqual([]);
+
+      await change("DELETE FROM skill WHERE id = $1", [taken]);
+      await seed();
+
+      expect((await created()).map((r) => r.position)).toEqual([0, 1]);
     });
 
     it("does not leave an entry half created", async () => {
