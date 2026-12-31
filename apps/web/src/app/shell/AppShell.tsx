@@ -8,7 +8,10 @@ export interface AppShellProps {
   onLogout(): void;
   loggingOut?: boolean;
   logoutFailed?: boolean;
-  /** Moves the focus to the content, for a session that starts with a login. */
+  /**
+   * Moves the focus to the content, for a session that starts with a login
+   * or with a retry of the session check.
+   */
   focusContent?: boolean;
 }
 
@@ -52,7 +55,7 @@ export function AppShell({
         </p>
       )}
       {/* Inside the shell: the messages end with the session. */}
-      <ToastHost>
+      <ToastHost contentRef={mainRef}>
         <main ref={mainRef} tabIndex={-1}>
           <Routes>
             {tabs.map(({ path, Page }) => (

@@ -196,6 +196,20 @@ describe("App feedback", () => {
     expect(screen.getByText(saveFailedMessage())).toBeInTheDocument();
   });
 
+  it("focuses the main content when a closed message leaves no control behind", async () => {
+    fakeApi();
+    saveAnswers(rejected);
+    const { user } = renderApp();
+    await user.click(await saveButton());
+    await screen.findByText(saveFailedMessage());
+    (document.activeElement as HTMLElement).blur();
+
+    screen.getByRole("button", { name: "Cerrar" }).focus();
+    await user.keyboard("{Enter}");
+
+    expect(screen.getByRole("main")).toHaveFocus();
+  });
+
   describe.each(SESSION_ENDS)("when the session ends by %s", (_way, end) => {
     it("drops the message on screen, also for the next session", async () => {
       const api = fakeApi();
