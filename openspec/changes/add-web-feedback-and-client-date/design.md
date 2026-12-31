@@ -56,12 +56,15 @@ En `shared/states/`: `LoadingState`, `LoadError`, `EmptyState` y `QueryView`, qu
 | Sin datos, sin error        | `LoadingState`                          |
 | Sin datos, con error        | `LoadError`                             |
 | Con datos, sin error        | Los datos, o `EmptyState` si está vacía |
+| Provisionales vacíos        | `LoadingState`                          |
 | Con datos no vacíos y error | `LoadError` y debajo los datos          |
 | Con datos vacíos y error    | `LoadError`                             |
 
 - **Por construcción:** `shared/states/index.ts` no exporta `EmptyState`; la única forma de mostrarlo es `QueryView`, que exige datos y ausencia de error. `LoadingState` y `LoadError` sí se exportan, porque los usa `AuthGate`.
 - **Recarga fallida:** se conservan los datos, pero con aviso, para no presentar como actual algo que no lo es. El error y los datos ocupan posiciones fijas del árbol, así que la aparición del aviso no vuelve a montar los datos ni borra lo escrito.
 - **Reintento:** `refetch({ cancelRefetch: false })`, para que dos pulsaciones no dupliquen la petición. Sin datos, TanStack vuelve a `pending` y se ve la carga; con datos, el error sigue hasta que la recarga termina bien (**comprobado**).
+- **Datos provisionales:** con `placeholderData` (por ejemplo `keepPreviousData` o `[]`) la petición real sigue pendiente; si están vacíos y no hay error, se muestra la carga y no el vacío.
+- **Reintento fallido:** mientras `isFetching`, el botón lleva `aria-disabled` (no `disabled`, para no perder el foco). El párrafo de la alerta lleva `key` igual a `errorUpdateCount`, así que un nuevo fallo lo inserta de nuevo y se vuelve a anunciar, sin volver a montar el botón ni los datos.
 - **`401`:** no se trata aquí. El cliente avisa y `AuthGate` desmonta el marco.
 
 Alternativas descartadas: dejar la condición a cada pestaña, que es el error que RF-6 quiere evitar; Suspense con `ErrorBoundary`, que oculta los datos cuando no toca y complica el reintento.
@@ -73,7 +76,11 @@ Alternativas descartadas: dejar la condición a cada pestaña, que es el error q
 - Por defecto hay tres reintentos con esperas de 1, 2 y 4 segundos: unos 7 segundos de "Cargando…" con el almacenamiento detenido. "Reintentar" es explícito, igual que en `AuthGate`.
 - Por defecto, sin conexión, consultas y mutaciones quedan en pausa: la carga no termina nunca y el guardado no da ningún mensaje. Con `always` fallan al momento (**comprobado**).
 
+Con `networkMode: "always"`, TanStack desactiva por defecto la recarga al recuperar la red, así que las consultas fijan `refetchOnReconnect: true`: un error por falta de conexión se resuelve solo al volver.
+
 No se cambia la recarga al volver a la ventana, que responde a una acción de la usuaria. Sigue prohibido `refetchInterval`.
+
+La recarga al recuperar la red, como la de volver a la ventana, renueva la caducidad de 30 minutos de la sesión. Se acepta porque ocurre una vez por reconexión y no es un sondeo periódico.
 
 ### 5. `AuthGate` reutiliza `LoadingState` y `LoadError`
 
@@ -101,5 +108,6 @@ Con `messages.unavailable` como texto del error. Mismos roles, textos y botón; 
 - [Dos acciones casi simultáneas: el éxito de la segunda tapa el error de la primera] → caso raro con una sola usuaria; cada formulario conserva lo escrito si falla.
 - [Un fallo puntual de red se ve como error, sin reintento] → "Reintentar" está al lado y los datos ya cargados se conservan.
 - [Con el reloj del dispositivo mal puesto fallan todas las escrituras] → decisión D-3; el motivo se explica en el mensaje.
+- [`QueryView` con una consulta desactivada (`enabled: false`) o cancelada y sin datos muestra "Cargando…" sin petición en curso] → quien la use no debe montarla hasta que la consulta esté activa.
 - [Un mensaje de error fijo abajo puede tapar contenido] → se puede cerrar; la comprobación a 360 px es de E1-2.
 - [Una escritura de una sesión anterior puede recibir un `401` tardío y cerrar la nueva] → ya ocurre hoy en el cliente y no lo cambia este change.

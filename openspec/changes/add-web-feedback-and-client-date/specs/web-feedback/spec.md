@@ -101,6 +101,18 @@ Una vista de datos SHALL mostrar un mensaje de carga hasta que llegue la primera
 - **WHEN** se piden los datos con el navegador sin conexión
 - **THEN** se ve el error de carga y no una carga indefinida
 
+#### Scenario: Network comes back
+
+- **GIVEN** se ve el error de una carga hecha sin conexión
+- **WHEN** el navegador recupera la red
+- **THEN** los datos se vuelven a pedir y se muestran sin pulsar nada
+
+#### Scenario: Empty previous answer while loading
+
+- **GIVEN** una vista que mantiene la respuesta anterior mientras pide otra, y esa respuesta estaba vacía
+- **WHEN** la nueva respuesta se retrasa
+- **THEN** se ve "Cargando…" y no el estado vacío
+
 #### Scenario: Retry
 
 - **WHEN** la usuaria pulsa "Reintentar" y la carga termina bien
@@ -126,3 +138,14 @@ Si falla la recarga de unos datos que ya se ven, la vista SHALL conservarlos, co
 - **GIVEN** se ve el estado vacío
 - **WHEN** falla una recarga
 - **THEN** se ve solo el error de carga
+
+#### Scenario: Retry in progress
+
+- **GIVEN** se ven los datos y el error de una recarga
+- **WHEN** la usuaria pulsa "Reintentar" y la respuesta no ha llegado
+- **THEN** el botón se marca como no disponible (`aria-disabled`) y conserva el foco
+
+#### Scenario: Retry fails again
+
+- **WHEN** ese reintento también falla
+- **THEN** el error se vuelve a anunciar, el foco sigue en "Reintentar" y los datos conservan lo escrito

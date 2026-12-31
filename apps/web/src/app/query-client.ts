@@ -7,7 +7,12 @@ import { QueryClient } from "@tanstack/react-query";
 export function createQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
-      queries: { retry: false, networkMode: "always" },
+      // `always` turns the reload on reconnect off unless it is asked for.
+      queries: {
+        retry: false,
+        networkMode: "always",
+        refetchOnReconnect: true,
+      },
       mutations: { networkMode: "always" },
     },
   });

@@ -456,7 +456,7 @@ El tema claro u oscuro es solo CSS (variables y `prefers-color-scheme`), sin `Th
 ### 6.2 Estado y lógica en el cliente
 
 - **Estado de servidor** con TanStack Query: una consulta por colección (`entries`, `tasks`, `objectives`, `summary`, `report`). Cada mutación, al terminar, **invalida** las consultas afectadas en vez de replicar en el cliente las reglas de fusión o de recálculo; la verdad siempre es la respuesta del servidor (RNF-6). Con la escala de RNF-3 el coste de recargar es despreciable.
-- **Fallar enseguida** (`createQueryClient`): consultas sin reintentos automáticos (`retry: false`), para que el error se muestre y se reintente con "Reintentar"; consultas y mutaciones con `networkMode: "always"`, para que sin conexión fallen en lugar de quedar en pausa.
+- **Fallar enseguida** (`createQueryClient`): consultas sin reintentos automáticos (`retry: false`), para que el error se muestre y se reintente con "Reintentar"; consultas y mutaciones con `networkMode: "always"`, para que sin conexión fallen en lugar de quedar en pausa; las consultas fijan además `refetchOnReconnect: true`, para recargar al recuperar la red.
 - **Estado de interfaz** local a cada componente (formularios, pestaña, tarea desplegada en la URL). Sin Redux ni almacén global.
 - **Lógica pura en funciones/hooks separados** (ADR-0002): `computePeriod`, agrupación por mes, filtrado de sugerencias, cálculo de los indicadores de la línea de tiempo. Se prueban con Vitest sin montar el DOM.
 - **Diseño**: CSS con variables para el tema claro/oscuro según `prefers-color-scheme` y _layout_ que pasa a una columna en pantallas estrechas, sin desplazamiento horizontal (RNF-8). Textos en español (RNF-10).

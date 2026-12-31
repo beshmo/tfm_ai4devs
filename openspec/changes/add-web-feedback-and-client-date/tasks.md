@@ -67,3 +67,11 @@ Los tests se escriben antes y se ven fallar por el motivo esperado. Las pestaña
 - [x] 4.1 Revisar el diseño, decisiones 6 y 7: `grep -rnE 'from "(\.\./)+(app|features|api)' apps/web/src/shared`, `grep -rn "dangerouslySetInnerHTML\|console\.\|refetchInterval" apps/web/src` no devuelven nada, y `git diff main -- apps/web/package.json pnpm-lock.yaml` está vacío.
 - [x] 4.2 Actualizar `CLAUDE.md`: el estado del proyecto y las reglas de `apps/web` (mostrar las consultas con `QueryView`; publicar los mensajes con `useToast` en las opciones de `useMutation`, no en `mutate()`; `saveFailedMessage` y nunca el `message` de la API; `localToday()` para "hoy"; la cabecera ya la pone el cliente; `createQueryClient()` en los tests; `TZ` en los tests exige `forks`). Actualizar `docs/arquitectura.md` §6.1 (`QueryView` y filas de `ToastHost` y de estados) y §6.2 (sin reintentos y `networkMode`). Verificación: `make format-check` pasa.
 - [x] 4.3 Ejecutar `make validate`, `make build`, `make test` y `openspec validate add-web-feedback-and-client-date --strict`. Verificación: todo en verde.
+
+## 5. Correcciones de la revisión adversarial
+
+- [x] 5.1 Test en `query-client.test.tsx` (una carga fallida sin conexión se repite al volver la red), verlo fallar y añadir `refetchOnReconnect: true`.
+- [x] 5.2 Tests en `QueryView.test.tsx` con `keepPreviousData` y `placeholderData: []`, verlos fallar y mostrar `LoadingState` con datos provisionales vacíos y sin error.
+- [x] 5.3 Tests en `QueryView.test.tsx` (`aria-disabled` durante la recarga, alerta nueva tras el segundo fallo, foco y texto escrito conservados), verlos fallar y ajustar `LoadError` y `QueryView`. `AuthGate.test.tsx` sin cambios.
+- [x] 5.4 En `app.css`, que un texto largo sin espacios no saque "Cerrar" de la pantalla. Sin test: jsdom no calcula la disposición.
+- [x] 5.5 Documentar que `QueryView` con una consulta desactivada o cancelada muestra la carga (comentario y diseño), y actualizar diseño, spec y `docs/arquitectura.md` §6.2.

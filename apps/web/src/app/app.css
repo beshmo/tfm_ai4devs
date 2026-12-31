@@ -124,6 +124,16 @@ header nav a:not([aria-current="page"]) {
   background: var(--color-bg);
 }
 
+/* A long text without spaces must not push "Cerrar" off the screen. */
+.toasts > div {
+  min-width: 0;
+}
+
 .toasts p {
   margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.toasts button {
+  flex-shrink: 0;
 }

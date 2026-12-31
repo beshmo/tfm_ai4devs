@@ -1,11 +1,12 @@
 import {
   QueryClient,
   QueryClientProvider,
+  keepPreviousData,
   useQuery,
 } from "@tanstack/react-query";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Profiler } from "react";
+import { Profiler, useState } from "react";
 import { QueryView } from ".";
 
 const LOADING = "Cargando…";
@@ -190,6 +191,141 @@ describe("QueryView", () => {
 
     await screen.findByRole("alert");
     expectOnlyError();
+  });
+
+  it("marks the retry button as busy and keeps the focus while reloading", async () => {
+    const view = renderView();
+    await view.succeed(0, ["first"]);
+    const note = await screen.findByLabelText("note");
+    await view.user.type(note, "half written");
+    view.reload();
+    await view.fail(1);
+    const alert = await screen.findByRole("alert");
+    const button = retryButton();
+    expect(button).not.toHaveAttribute("aria-disabled");
+
+    button.focus();
+    await view.user.keyboard("{Enter}");
+
+    await vi.waitFor(() =>
+      expect(button).toHaveAttribute("aria-disabled", "true"),
+    );
+    expect(button).toBeEnabled();
+    expect(button).toHaveFocus();
+    // No new failure yet: the alert is not inserted, so not announced, again.
+    expect(screen.getByRole("alert")).toBe(alert);
+
+    await view.fail(2);
+
+    await vi.waitFor(() => expect(button).not.toHaveAttribute("aria-disabled"));
+    expect(retryButton()).toBe(button);
+    expect(button).toHaveFocus();
+    expect(screen.getByLabelText("note")).toBe(note);
+    expect(note).toHaveValue("half written");
+  });
+
+  it("inserts the alert again when a retry fails too", async () => {
+    const view = renderView();
+    await view.succeed(0, ["first"]);
+    const note = await screen.findByLabelText("note");
+    view.reload();
+    await view.fail(1);
+    const firstAlert = await screen.findByRole("alert");
+    const button = retryButton();
+
+    await view.user.click(button);
+    await view.fail(2);
+
+    await vi.waitFor(() =>
+      expect(screen.getByRole("alert")).not.toBe(firstAlert),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(LOAD_FAILED);
+    expect(retryButton()).toBe(button);
+    expect(button).toHaveFocus();
+    expect(screen.getByLabelText("note")).toBe(note);
+  });
+
+  it("shows loading, not empty, while an empty previous answer stands in", async () => {
+    const answers: ((items: string[]) => void)[] = [];
+    const commits: string[] = [];
+    const queryClient = new QueryClient();
+
+    function View() {
+      const [filter, setFilter] = useState("none");
+      const query = useQuery({
+        queryKey: ["items", filter],
+        queryFn: () =>
+          new Promise<string[]>((resolve) => answers.push(resolve)),
+        placeholderData: keepPreviousData,
+      });
+      return (
+        <>
+          <button type="button" onClick={() => setFilter("some")}>
+            filter
+          </button>
+          <QueryView
+            query={query}
+            isEmpty={(items) => items.length === 0}
+            emptyText={EMPTY}
+          >
+            {(items) => <p>{items.join()}</p>}
+          </QueryView>
+        </>
+      );
+    }
+
+    render(
+      <Profiler
+        id="view"
+        onRender={() => commits.push(document.body.textContent)}
+      >
+        <QueryClientProvider client={queryClient}>
+          <View />
+        </QueryClientProvider>
+      </Profiler>,
+    );
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    act(() => answers[0]!([]));
+    await screen.findByText(EMPTY);
+    commits.length = 0;
+
+    await userEvent.click(screen.getByRole("button", { name: "filter" }));
+
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    expect(screen.getByRole("status")).toHaveTextContent(LOADING);
+    expect(commits.join()).not.toContain(EMPTY);
+    act(() => answers[1]!(["second"]));
+    expect(await screen.findByText("second")).toBeInTheDocument();
+  });
+
+  it("shows loading, not empty, for an empty placeholder", () => {
+    const queryClient = new QueryClient();
+
+    function View() {
+      const query = useQuery({
+        queryKey: ["items"],
+        queryFn: () => new Promise<string[]>(() => {}),
+        placeholderData: [],
+      });
+      return (
+        <QueryView
+          query={query}
+          isEmpty={(items) => items.length === 0}
+          emptyText={EMPTY}
+        >
+          {() => null}
+        </QueryView>
+      );
+    }
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <View />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent(LOADING);
+    expect(screen.queryByText(EMPTY)).not.toBeInTheDocument();
   });
 
   it("retries with the keyboard, once for two presses in a row", async () => {

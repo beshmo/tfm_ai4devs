@@ -4,7 +4,7 @@ import {
   useMutation,
   useQuery,
 } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { createApiClient } from "../api";
@@ -71,6 +71,24 @@ describe("createQueryClient", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent(LOAD_FAILED);
     expect(requests).toBe(1);
+  });
+
+  it("loads again when the network comes back", async () => {
+    let reachable = false;
+    server.use(
+      http.get("/api/items", () =>
+        reachable ? HttpResponse.json(["first"]) : HttpResponse.error(),
+      ),
+    );
+    onlineManager.setOnline(false);
+    renderProbe();
+    await screen.findByRole("alert");
+
+    reachable = true;
+    act(() => onlineManager.setOnline(true));
+
+    expect(await screen.findByText("fake items")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("fails at once, without pausing, when the browser is offline", async () => {
