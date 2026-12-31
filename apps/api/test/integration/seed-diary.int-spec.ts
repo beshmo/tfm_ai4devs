@@ -360,7 +360,10 @@ describe("seed diary data", () => {
           ORDER BY e.entry_date DESC LIMIT 1
         ) l ON true`);
       expect(latest).toEqual(
-        Array(5).fill({ same_status: true, same_date: true }),
+        Array.from({ length: 5 }, () => ({
+          same_status: true,
+          same_date: true,
+        })),
       );
       expect(
         await rows(`SELECT id FROM skill s WHERE NOT EXISTS
